@@ -1,3 +1,4 @@
+import { isLifting, placeRig, separation } from './hoist'
 import { isMechanism } from './chain'
 import { useRef, type PointerEvent, type SVGProps } from 'react'
 import { adjust, clamp, copy, distance, isBoard, type Film } from './engine'
@@ -40,9 +41,13 @@ export function Scene({
     if (model.type === 'power') return edit(adjust(model, index, 1), index)
     if (model.type === 'track' && index >= 0 && where) {
       const p = model.pieces[index]
-      if (!model.lab && (p.kind === 'gear' || p.kind === 'circuit' || p.kind === 'lever')) {
+      if (
+        !model.lab &&
+        (isLifting(p.kind) || p.kind === 'gear' || p.kind === 'circuit' || p.kind === 'lever')
+      ) {
+        const midpoint = p.x - (p.kind === 'counterweight' ? separation : p.kind === 'rope' ? 97 : 0)
         return edit(
-          adjust(model, index, (p.kind === 'circuit' ? where.y < p.y : where.x < p.x) ? -1 : 1),
+          adjust(model, index, (p.kind === 'circuit' ? where.y < p.y : where.x < midpoint) ? -1 : 1),
           index,
         )
       }
@@ -96,7 +101,9 @@ export function Scene({
       return edit(m, selected)
     }
     const p = m.pieces[i]
-    if (p.move && !(isBoard(p) && Math.abs(start.x - p.x) > p.width * 0.35)) {
+    if (p.move && isLifting(p.kind)) {
+      placeRig(m.pieces, i, p.x + dx, p.y + dy)
+    } else if (p.move && !(isBoard(p) && Math.abs(start.x - p.x) > p.width * 0.35)) {
       p.x = clamp(p.x + dx, Math.max(p.width / 2, 70), 960 - Math.max(p.width / 2, 70))
       p.y = clamp(p.y + dy, 65, 326)
     } else if (isBoard(p)) {

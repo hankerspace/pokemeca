@@ -6,7 +6,7 @@ import { firstChain, indicesForGrade, missions, part, workshop } from '../src/mi
 import { fresh, labIndex, readSave } from '../src/save.ts'
 import { cues } from '../src/soundCues.ts'
 
-test('Les six défis ont chacun un modèle libre jouable et des pièces déplaçables', () => {
+test('Les défis ont chacun un modèle libre jouable et des pièces déplaçables', () => {
   assert.deepEqual(
     [0, 1, 2, 3, 4, 5].flatMap(indicesForGrade).sort((a, b) => a - b),
     missions.map((_, i) => i),
@@ -91,7 +91,7 @@ test('Le deuxième levier réagit à la bille libérée et peut déclencher une 
 })
 
 test('Une branche bloquée laisse fonctionner la pince qui dépend directement des roues', () => {
-  const lab = example(missions.at(-1))
+  const lab = example(missions[23])
   const broken = trajectory(adjust(lab, 2, -1))
   assert.ok(!broken.win)
   assert.equal(broken.shots.length, 1)
@@ -140,7 +140,11 @@ test('Migration des 18 missions sans perdre les essais, le son ni l’ancien ate
     inventions: [workshop()],
   }
   const current = readSave(JSON.stringify(old))
-  assert.deepEqual(current, { ...old, index: labIndex, mistakes: [...old.mistakes, 0, 0, 0, 0, 0, 0] })
+  assert.deepEqual(current, {
+    ...old,
+    index: labIndex,
+    mistakes: [...old.mistakes, ...Array(labIndex - 18).fill(0)],
+  })
   assert.equal(readSave(JSON.stringify({ ...old, index: 17 })).index, 17)
   assert.equal(readSave(JSON.stringify({ ...current, index: 18 })).index, 18)
 })

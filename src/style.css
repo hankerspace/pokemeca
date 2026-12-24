@@ -1212,3 +1212,27 @@ h3 {
     width: min(102cqw, 208cqh);
   }
 }
+.chainNav.hoistNav,
+.chainTools button:nth-child(n + 7) {
+  background: #cdf6e1;
+}
+.chainNav[aria-pressed='true'] {
+  background: #ffde74;
+}
+.weigh {
+  font-size: 1.55em;
+  line-height: 1;
+  font-weight: 1000;
+}
+.actions .big:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 500px) {
+  .chainTools button {
+    font-size: clamp(11px, 3.35vw, 15px);
+    padding-inline: 1px;
+  }
+  .actions:has(.purple) .big:has(.weigh) {
+    font-size: clamp(11px, 3.15vw, 14px);
+  }
+}

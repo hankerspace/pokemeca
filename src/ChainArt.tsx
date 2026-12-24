@@ -1,8 +1,11 @@
+import { isCable, liftHeight, loadStart } from './hoist'
 import { Bolt, Cog, ObjectArt, Plank, ink } from './Art'
 import { aligned, closed, elapsed, leverPose, pivot, powered, type Timeline } from './chain'
 import type { Item, Part } from './missions'
 
 function socket(p: Part) {
+  if (p.kind === 'pulley') return { x: p.x + 55, y: p.y + loadStart - liftHeight }
+  if (p.kind === 'counterweight') return { x: p.x - 168, y: p.y }
   const x = p.x + (p.kind === 'lever' ? pivot(p) : 0)
   const y = p.y - (p.kind === 'gate' ? 70 : p.kind === 'dropper' ? 44 : 0)
   return { x, y }
@@ -23,6 +26,7 @@ export function Links({
       {pieces.map((p, i) => {
         if (p.input === undefined) return null
         const source = pieces[p.input]
+        if (isCable(source.kind, p.kind)) return null
         const a = socket(source),
           b = socket(p)
         const length = Math.hypot(b.x - a.x, b.y - a.y)

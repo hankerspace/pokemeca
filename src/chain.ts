@@ -1,12 +1,28 @@
+import { hoist, isCable, isLifting, liftingParts, placeRig, rig } from './hoist.ts'
 import type { Kind, Part, Track } from './missions.ts'
 
-export const mechanisms = ['lever', 'gear', 'circuit', 'gate', 'dropper', 'lamp'] as const
+export const mechanisms = ['lever', 'gear', 'circuit', 'gate', 'dropper', 'lamp', ...liftingParts] as const
 export type Mechanism = (typeof mechanisms)[number]
 export function isMechanism(k: Kind): k is Mechanism {
   return mechanisms.some((m) => m === k)
 }
 
 export const machineTools: Record<Mechanism, { width: number; setting: number; tip: string }> = {
+  pulley: {
+    width: 80,
+    setting: 1,
+    tip: 'Avec deux brins, il faut moins de force mais deux fois plus de corde à tirer. Vise le repère vert.',
+  },
+  rope: {
+    width: 94,
+    setting: 2,
+    tip: 'Une corde plus courte fait partir le contrepoids de plus haut. Il peut descendre plus loin.',
+  },
+  counterweight: {
+    width: 68,
+    setting: 3,
+    tip: 'Le contrepoids descend et soulève la caisse. Relie-le à un levier pour retarder le départ.',
+  },
   lever: {
     width: 206,
     setting: 0,
@@ -54,7 +70,7 @@ export function device(
   }
 }
 export const powerTool = (k: Kind) => k === 'wind' || k === 'jet' || k === 'magnet' || k === 'flame'
-export const transmits = (k: Kind) => k === 'lever' || k === 'gear' || k === 'circuit'
+export const transmits = (k: Kind) => k === 'lever' || k === 'gear' || k === 'circuit' || isLifting(k)
 export const accepts = (k: Kind) => (isMechanism(k) && k !== 'lever') || powerTool(k)
 export const pivot = (p: Part) => (p.setting ?? 0) * p.width * 0.26
 export const closed = (p: Part) => !!((p.setting ?? 0) & 1)
@@ -66,7 +82,9 @@ export function canLink(pieces: Part[], from: number, to: number) {
   const source = pieces[from]?.kind,
     target = pieces[to]?.kind
   if (!source || !target || !transmits(source) || !accepts(target)) return false
-  if (
+  if (source === 'counterweight' || source === 'rope' || target === 'rope' || target === 'pulley') {
+    if (!isCable(source, target) || pieces.some((p, i) => p.input === from && i !== to)) return false
+  } else if (
     source === 'circuit' ? target === 'gear' || target === 'circuit' : target === 'lamp' || powerTool(target)
   )
     return false
@@ -81,7 +99,13 @@ export function canLink(pieces: Part[], from: number, to: number) {
 }
 export function connect(m: Track, from: number | undefined, to: number): Track {
   if (!m.pieces[to] || (from !== undefined && !canLink(m.pieces, from, to))) return m
-  return { ...m, pieces: m.pieces.map((p, i) => (i === to ? { ...p, input: from } : p)) }
+  const pieces = m.pieces.map((p, i) => (i === to ? { ...p, input: from } : p))
+  if (from !== undefined && isCable(pieces[from].kind, pieces[to].kind)) {
+    const { pulley } = rig(pieces, to)
+    const anchor = pieces[pulley] ?? pieces[to]
+    placeRig(pieces, to, anchor.x, anchor.y)
+  }
+  return { ...m, pieces }
 }
 export function withoutPiece(m: Track, at: number): Track {
   const pieces = m.pieces
@@ -96,7 +120,29 @@ export function extend(m: Track, p: Part): Track {
   const pieces = [...m.pieces, { ...p, move: true }]
   const last = pieces.length - 1
   // Proposer une première liaison visible, modifiable via « Relier ».
-  if (accepts(p.kind)) {
+  if (isLifting(p.kind)) {
+    // Assemble the three parts in any order. Keep the release independent
+    // until the player explicitly connects a trigger.
+    let anchor = p
+    for (let i = last - 1; i >= 0; i--) {
+      for (const [a, b] of [
+        [i, last],
+        [last, i],
+      ]) {
+        if (
+          pieces[b].input === undefined &&
+          isCable(pieces[a].kind, pieces[b].kind) &&
+          canLink(pieces, a, b)
+        ) {
+          pieces[b] = { ...pieces[b], input: a }
+          anchor = pieces[i]
+        }
+      }
+    }
+    const lift = rig(pieces, last)
+    if (lift.pulley >= 0 && lift.pulley !== last) anchor = pieces[lift.pulley]
+    placeRig(pieces, last, anchor.x, anchor.y)
+  } else if (accepts(p.kind)) {
     for (let i = last - 1; i >= 0; i--) {
       if (canLink(pieces, i, last)) {
         pieces[last].input = i
@@ -107,7 +153,14 @@ export function extend(m: Track, p: Part): Track {
   return { ...m, pieces }
 }
 
-export type Activation = { at: number; drive: number; output: number; delay: number; issue?: string }
+export type Activation = {
+  at: number
+  drive: number
+  output: number
+  delay: number
+  distance?: number
+  issue?: string
+}
 export type Timeline = (Activation | null)[]
 export function elapsed(events: Timeline, i: number, tick: number) {
   const e = events[i]
@@ -126,6 +179,20 @@ export function engage(pieces: Part[], events: Timeline, index: number, at: numb
   let output = drive,
     delay = 12,
     issue: string | undefined
+  if (p.kind === 'counterweight' && drive > 0) {
+    const { pulley, rope } = rig(pieces, index)
+    if (pulley < 0 || rope < 0) return
+    const lift = hoist(pieces[pulley], pieces[rope], p)
+    const activation = { at, drive, delay: lift.delay, output: lift.issue ? 0 : 1 }
+    events[index] = { ...activation, distance: lift.fall }
+    events[rope] = { ...activation, distance: lift.fall }
+    events[pulley] = { ...activation, distance: lift.rise, issue: lift.issue }
+    if (!lift.issue)
+      pieces.forEach((next, i) => {
+        if (next.input === pulley) engage(pieces, events, i, at + lift.delay, 1)
+      })
+    return
+  }
   if (p.kind === 'lever') delay = 18
   else if (p.kind === 'gear') {
     delay = 30
@@ -158,7 +225,11 @@ export function leverPose(p: Part, e: Activation | null, tick: number) {
 export function linkProblem(pieces: Part[], events: Timeline) {
   const issue = events.filter((e) => e?.issue).sort((a, b) => a!.at - b!.at)[0]
   if (issue) return issue.issue
-  const missing = pieces.find((p) => isMechanism(p.kind) && p.kind !== 'lever' && p.input === undefined)
+  if (pieces.some((p, i) => isLifting(p.kind) && Object.values(rig(pieces, i)).includes(-1)))
+    return 'Le montage est incomplet. Relie le contrepoids à la corde et la corde à la poulie.'
+  const missing = pieces.find(
+    (p) => isMechanism(p.kind) && !isLifting(p.kind) && p.kind !== 'lever' && p.input === undefined,
+  )
   if (missing)
     return 'Une pièce est débranchée. Sélectionne la pièce marquée en rouge puis touche « Relier ».'
   if (pieces.some((p, i) => p.kind === 'lever' && !events[i]))

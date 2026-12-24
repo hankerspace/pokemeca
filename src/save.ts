@@ -1,6 +1,8 @@
+import { isLifting, settingMax } from './hoist.ts'
 import { canLink, isMechanism } from './chain.ts'
 import {
   firstChain,
+  firstHoist,
   missions,
   workshop,
   parts,
@@ -78,8 +80,8 @@ function validLab(s: Track) {
         (p.input === undefined || (Number.isInteger(p.input) && canLink(s.pieces, p.input, i))) &&
         (!isMechanism(p.kind) ||
           (Number.isInteger(p.setting) &&
-            p.setting! >= (p.kind === 'lever' ? -1 : 0) &&
-            p.setting! <= (p.kind === 'circuit' ? 3 : 1))) &&
+            p.setting! >= (isLifting(p.kind) ? 1 : p.kind === 'lever' ? -1 : 0) &&
+            p.setting! <= (isLifting(p.kind) ? settingMax[p.kind] : p.kind === 'circuit' ? 3 : 1))) &&
         (p.helper === undefined || (Number.isInteger(p.helper) && p.helper >= 1 && p.helper <= 151)),
     )
   )
@@ -90,10 +92,10 @@ export function readSave(raw: string | null): Save {
   if (!raw) return empty
   try {
     const s: Save = JSON.parse(raw)
-    // In the first edition the free workshop occupied the slot after mission 18.
-    if (Array.isArray(s.mistakes) && s.mistakes.length === firstChain) {
-      if (s.index === firstChain) s.index = labIndex
-      s.mistakes.push(...missions.slice(firstChain).map(() => 0))
+    // Earlier saves stored the workshop right after the last available mission.
+    if (Array.isArray(s.mistakes) && [firstChain, firstHoist].includes(s.mistakes.length)) {
+      if (s.index === s.mistakes.length) s.index = labIndex
+      s.mistakes.push(...missions.slice(s.mistakes.length).map(() => 0))
     }
     if (
       !Number.isInteger(s.index) ||

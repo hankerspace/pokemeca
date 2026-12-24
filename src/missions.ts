@@ -33,6 +33,9 @@ export const parts = {
   gate: 'Barrière',
   dropper: 'Pince',
   lamp: 'Lampe',
+  pulley: 'Poulie',
+  rope: 'Corde',
+  counterweight: 'Contrepoids',
 }
 export type Kind = keyof typeof parts
 export type Part = Point & {
@@ -443,10 +446,121 @@ export const missions: Mission[] = [
     },
     solution: [1, 0, 1, 12],
   },
+  {
+    title: 'La caisse sur la piste',
+    goal: 'Soulève la caisse de 4 kg pour laisser passer la bille. Change la masse du contrepoids.',
+    hint: 'Avec un seul brin, 4 kg de chaque côté se compensent. Essaie un contrepoids de 5 kg.',
+    lesson: 'Le contrepoids plus lourd descend. La corde tire la caisse vers le haut et libère la piste.',
+    model: {
+      ...apple(392, 133, 800, [
+        device('counterweight', 500, 76, undefined, 4),
+        device('rope', 500, 76, 0, 2, true),
+        device('pulley', 500, 76, 1, 1, true),
+        part('ramp', 537, 337, 404, 12, true),
+      ]),
+      start: pt(392, 140),
+      item: 'steel',
+    },
+    solution: [5],
+  },
+  {
+    title: 'Au bout de la corde',
+    goal: 'La caisse doit atteindre le repère vert pour ouvrir la pince. Règle la longueur de la corde.',
+    hint: 'Le contrepoids touche le sol trop tôt. Raccourcis la corde pour le faire partir de plus haut.',
+    lesson: 'Le contrepoids a besoin de place pour descendre. Plus il descend, plus la caisse monte.',
+    model: {
+      ...apple(135, 7, 839, [
+        device('rope', 472, 82, 1, 3),
+        device('counterweight', 472, 82, 3, 6, true),
+        device('pulley', 472, 82, 0, 1, true),
+        device('lever', 135, 199, undefined, -1, true),
+        device('dropper', 623, 98, 2, 0, true),
+        part('ramp', 661, 245, 200, 12, true),
+      ]),
+      item: 'ball',
+    },
+    solution: [2],
+  },
+  {
+    title: 'Un brin ou deux ?',
+    goal: 'Avec seulement 3 kg, soulève la caisse de 4 kg pour ouvrir la barrière.',
+    hint: 'Choisis deux brins. Regarde la petite poulie qui monte avec la caisse.',
+    lesson:
+      'Quand deux brins soutiennent la poulie mobile, ils se partagent la charge. Le contrepoids de 3 kg suffit.',
+    model: apple(421, 54, 816, [
+      device('pulley', 321, 77, 1, 1),
+      device('rope', 321, 77, 2, 1, true),
+      device('counterweight', 321, 77, undefined, 3, true),
+      device('gate', 604, 213, 0, 0, true),
+      part('ramp', 549, 264, 370, 12, true),
+    ]),
+    solution: [2],
+  },
+  {
+    title: 'Le souffle suspendu',
+    goal: 'Fais monter la poulie mobile jusqu’au repère, puis rétablis le courant pour que Roucool souffle.',
+    hint: 'Deux brins demandent deux fois plus de corde à tirer. Choisis la corde courte et ferme le contact.',
+    lesson:
+      'La caisse monte deux fois moins loin que le contrepoids ne descend. En haut, elle déclenche le générateur.',
+    model: {
+      ...apple(580, 39, 835, [
+        device('rope', 274, 82, 2, 2),
+        device('circuit', 448, 90, 3, 0),
+        device('counterweight', 274, 82, undefined, 3, true),
+        device('pulley', 274, 82, 0, 2, true),
+        { ...part('wind', 410, 205, 80, 0, true), input: 1 },
+        part('ramp', 606, 244, 298, 0, true),
+      ]),
+      item: 'ball',
+    },
+    solution: [1, 1],
+  },
+  {
+    title: 'Les roues et le treuil',
+    goal: 'Débloque le contrepoids avec les roues, soulève la caisse et guide la deuxième balle.',
+    hint: 'Choisis deux roues pour inverser le mouvement. Avec deux brins, il faut plus de 2 kg. Baisse la planche à droite.',
+    lesson:
+      'Les roues libèrent le contrepoids. Deux brins divisent la force nécessaire par deux. À 2 kg, les forces se compensent encore.',
+    model: {
+      ...apple(122, 52, 856, [
+        device('gear', 235, 104, 4, 1),
+        device('counterweight', 519, 76, 0, 2),
+        part('ramp', 686, 241, 192),
+        device('rope', 519, 76, 1, 1, true),
+        device('lever', 178, 265, undefined, 0, true),
+        device('dropper', 664, 93, 6, 0, true),
+        device('pulley', 519, 76, 3, 2, true),
+      ]),
+      item: 'ball',
+    },
+    solution: [0, 3, 12],
+  },
+  {
+    title: 'La relève des deux caisses',
+    goal: 'Fais monter les deux caisses à la suite. La deuxième ouvre la pince au-dessus de la cible.',
+    hint: 'Mets 5 kg à gauche. À droite, les 3 kg ont besoin de deux brins et d’une corde courte.',
+    lesson:
+      'Le premier contrepoids tire un seul brin. Le deuxième est plus léger, mais il descend deux fois plus loin pour monter sa caisse aussi haut.',
+    model: {
+      ...apple(128, 25, 842, [
+        device('counterweight', 422, 102, 6, 4),
+        device('pulley', 735, 77, 2, 1),
+        device('rope', 735, 77, 5, 2),
+        device('rope', 422, 102, 0, 2, true),
+        device('pulley', 422, 102, 3, 1, true),
+        device('counterweight', 735, 77, 4, 3, true),
+        device('lever', 128, 170, undefined, -1, true),
+        device('dropper', 852, 92, 1, 0, true),
+      ]),
+      item: 'steel',
+    },
+    solution: [5, 2, 1],
+  },
 ]
-export const firstChain = 18
+export const firstChain = 18,
+  firstHoist = 24
 export const gradeFor = (i: number) =>
-  i < firstChain ? Math.floor(i / 3) : 3 + Math.floor((i - firstChain) / 2)
+  i < firstChain ? Math.floor(i / 3) : 3 + Math.floor((i - (i >= firstHoist ? firstHoist : firstChain)) / 2)
 export const indicesForGrade = (grade: number) =>
   missions.map((_, i) => i).filter((i) => gradeFor(i) === grade)
 export function workshop(): Track {

@@ -1,3 +1,4 @@
+import { isLifting, liftLabel, rig, settingMax } from './hoist'
 import { accepts, closed, isMechanism, powerTool, machineTools, transmits, withoutPiece } from './chain'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -56,6 +57,8 @@ function App() {
   const won = done && film.win
   const mistakes = save.mistakes[index] ?? 0
   const piece = model.type === 'track' ? model.pieces[selected] : undefined
+  const lifting = piece && isLifting(piece.kind)
+  const reading = lifting ? ' · ' + liftLabel(piece) : ''
   const tilt = piece && isBoard(piece)
   const canAdjust = model.type !== 'track' || (!!piece && !['gate', 'lamp', 'dropper'].includes(piece.kind))
   const chooser = useRef<HTMLDivElement>(null)
@@ -200,8 +203,18 @@ function App() {
   function changePart(direction: number) {
     if (canAdjust) edit(adjust(model, selected, direction), selected)
   }
-  const labTip =
-    piece && isMechanism(piece.kind)
+  function liftTip() {
+    if (!piece || model.type !== 'track' || !isLifting(piece.kind)) return ''
+    const { rope, pulley, weight } = rig(model.pieces, selected)
+    if (rope < 0)
+      return 'Ajoute une corde pour relier le contrepoids à la poulie. Si elle est déjà là, touche « Relier ».'
+    if (pulley < 0) return 'Ajoute une poulie ou touche « Relier » pour accrocher la corde à une poulie.'
+    if (weight < 0) return 'Ajoute un contrepoids ou touche « Relier » pour le suspendre à la corde.'
+    return machineTools[piece.kind].tip
+  }
+  const labTip = lifting
+    ? liftTip()
+    : piece && isMechanism(piece.kind)
       ? piece.kind !== 'lever' && piece.input === undefined
         ? 'Cette pièce est débranchée. Touche « Relier » pour choisir ce qui la déclenche.'
         : machineTools[piece.kind].tip
@@ -243,8 +256,11 @@ function App() {
     />
   )
   const horizontal = piece?.kind === 'lever' || model.type === 'lever' || piece?.kind === 'magnet'
-  const onlyOne = model.type === 'power' || piece?.kind === 'gear'
+  const onlyOne = model.type === 'power' || piece?.kind === 'gear' || piece?.kind === 'pulley'
   function actionLabel(right: boolean) {
+    if (piece?.kind === 'pulley') return piece.setting === 1 ? '2 brins' : '1 brin'
+    if (piece?.kind === 'counterweight') return right ? 'Alourdir' : 'Alléger'
+    if (piece?.kind === 'rope') return right ? 'Allonger' : 'Raccourcir'
     if (piece?.kind === 'gear') return piece.setting ? '2 roues' : '3 roues'
     if (piece?.kind === 'circuit') return right ? 'Tourner le fil' : closed(piece) ? 'Ouvrir' : 'Fermer'
     if (piece?.kind === 'lever') return 'Pivot'
@@ -264,10 +280,20 @@ function App() {
         key={d}
         className="big blue"
         aria-label={piece?.kind === 'lever' ? 'Pivot à ' + (right ? 'droite' : 'gauche') : undefined}
-        disabled={!canAdjust}
+        disabled={
+          !canAdjust ||
+          (piece &&
+            isLifting(piece.kind) &&
+            !onlyOne &&
+            piece.setting === (right ? settingMax[piece.kind] : 1))
+        }
         onClick={() => changePart(d)}
       >
-        {tilt ? (
+        {lifting && !onlyOne ? (
+          <span className="weigh" aria-hidden="true">
+            {right ? '+' : '−'}
+          </span>
+        ) : tilt ? (
           <Tilt right={right} />
         ) : (
           <span className={!right ? 'mirror' : ''}>
@@ -331,8 +357,11 @@ function App() {
       <section className="console">
         <button className="badge" aria-label="Choisir une mission" onClick={() => open('missions')}>
           <Pixel name={won ? 'star' : lab ? 'tool' : 'flag'} size={23} />
-          <span className="number">{badge}</span>
-          <span className="toolName">{film ? 'Expérience' : selectedName || badge}</span>
+          <span className="number">
+            {badge}
+            {!film && reading}
+          </span>
+          <span className="toolName">{film ? 'Expérience' : (selectedName || badge) + reading}</span>
         </button>
         <div className="status" aria-live="polite">
           <h1>{title}</h1>

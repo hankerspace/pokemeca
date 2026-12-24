@@ -1,3 +1,5 @@
+import { isLifting } from './hoist'
+import { HoistArt } from './HoistArt'
 import { DeviceArt, Links } from './ChainArt'
 import { isMechanism, powered } from './chain'
 import { Arrow, Bell, Bolt, Cog, Friend, ObjectArt, Plank, Stand, ink } from './Art'
@@ -136,7 +138,11 @@ export function Course({ model: s, film, tick, bind, selected, won }: SceneProps
         <Friend id={s.friend} {...actor} size={s.bell ? 224 : 206} win={won} flip={s.goal.x < 480} />
       </g>
       {!s.bell && !s.lab && !live && !chain && <Thought s={s} />}
-      {!s.bell && !s.lab && <Crane {...s.start} open={live} />}
+      {!s.bell &&
+        !s.lab &&
+        !s.pieces.some((p) => p.kind === 'pulley' && s.start.x > p.x - 205 && s.start.x < p.x + 48) && (
+          <Crane {...s.start} open={live} />
+        )}
       {!live && !chain && first && !s.bell && !s.lab && hintY > s.start.y + 32 && (
         <path
           d={`M${s.start.x} ${s.start.y + 37}V${hintY}`}
@@ -158,7 +164,9 @@ export function Course({ model: s, film, tick, bind, selected, won }: SceneProps
             transform={`translate(${p.x} ${p.y})`}
             {...(p.fixed ? {} : bind(i, parts[p.kind] + ' ' + (i + 1)))}
           >
-            {isMechanism(p.kind) ? (
+            {isLifting(p.kind) ? (
+              <HoistArt pieces={s.pieces} {...{ i, active, tick, events }} />
+            ) : isMechanism(p.kind) ? (
               <DeviceArt
                 {...{ p, i, active, tick, events }}
                 item={s.item}

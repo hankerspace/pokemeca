@@ -47,7 +47,10 @@ export function cues(machine: Machine, film: Film) {
     film.events?.forEach((e, i) => {
       if (!e) return
       const k = machine.pieces[i].kind
-      if (e.issue) add(e.at, 'knock')
+      if (k === 'pulley') {
+        if (e.distance) add(e.at, 'roll', 0.26)
+        add(e.at + e.delay, e.issue ? 'knock' : 'clank', 0.37)
+      } else if (e.issue) add(e.at, 'knock')
       else if (k === 'lever') add(e.at, 'peg')
       else if (k === 'gear') add(e.at, 'gears', 0.28)
       else if (k === 'circuit') add(e.at, 'current')

@@ -1,3 +1,4 @@
+import { dropStart, isLifting, loadStart, rig, separation, settingMax, travel } from './hoist.ts'
 import {
   isMechanism,
   powered,
@@ -93,6 +94,9 @@ export function trajectory(s: Track): Film {
   const dt = 1 / 120
   const shapes = s.pieces.map((p) => ({ p, d: dir(p) }))
   const chained = s.pieces.some((p) => isMechanism(p.kind))
+  s.pieces.forEach((p, i) => {
+    if (p.kind === 'counterweight' && p.input === undefined) engage(s.pieces, events, i, 0, 1)
+  })
   let last = -1
   function move(b: Moving, tick: number) {
     let { x, y, vx, vy } = b
@@ -123,8 +127,19 @@ export function trajectory(s: Track): Film {
       let d = shape.d,
         cx = p.x,
         cy = p.y,
-        height = 13
-      if (p.kind === 'ice') {
+        height = 13,
+        surfaceVy = 0
+      if (p.kind === 'pulley' || p.kind === 'counterweight') {
+        const load = p.kind === 'pulley'
+        const motion = events[index]
+        const sign = load ? -1 : 1
+        const shifted = travel(motion, tick)
+        const rope = s.pieces[rig(s.pieces, index).rope]
+        cx -= load ? 0 : separation
+        cy += (load ? loadStart : dropStart(rope?.setting ?? 2)) + sign * shifted
+        height = load ? 32 : 27
+        surfaceVy = sign * (shifted - travel(motion, tick - 0.5)) * 120
+      } else if (p.kind === 'ice') {
         const remaining = iceLeft(s, p, events, tick)
         if (remaining <= 0.03) continue
         height = 46 * remaining
@@ -151,7 +166,7 @@ export function trajectory(s: Track): Film {
       const ny = dist ? (offU * d.y + offV * d.x) / dist : -d.x
       x += nx * (radius - dist)
       y += ny * (radius - dist)
-      const incoming = vx * nx + vy * ny
+      const incoming = vx * nx + (vy - surfaceVy) * ny
       if (incoming >= 0) continue
       last = index
       if (incoming < -30) b.hit = index
@@ -281,6 +296,9 @@ export function adjust(model: Machine, selected: number, delta: number): Machine
     if (!p || p.fixed) return m
     if (isBoard(p)) p.angle = clamp(p.angle + delta * 12, -36, 36)
     else if (p.kind === 'lever') p.setting = clamp((p.setting ?? 0) + delta, -1, 1)
+    else if (isLifting(p.kind))
+      p.setting =
+        p.kind === 'pulley' ? (p.setting === 1 ? 2 : 1) : clamp(p.setting! + delta, 1, settingMax[p.kind])
     else if (p.kind === 'gear') p.setting = p.setting ? 0 : 1
     else if (p.kind === 'circuit') p.setting = (p.setting ?? 0) ^ (delta < 0 ? 1 : 2)
     else if (isMechanism(p.kind)) return m
