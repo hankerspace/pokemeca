@@ -1,5 +1,7 @@
+import { DeviceArt, Links } from './ChainArt'
+import { isMechanism, powered } from './chain'
 import { Arrow, Bell, Bolt, Cog, Friend, ObjectArt, Plank, Stand, ink } from './Art'
-import { heated, isBoard, radians, type Film } from './engine'
+import { iceLeft, isBoard, radians, type Frame } from './engine'
 import { type Part, type Track, parts } from './missions'
 import type { SceneProps } from './Scene'
 
@@ -75,12 +77,12 @@ function Thought({ s }: { s: Track }) {
   )
 }
 
-function Trail({ film, tick }: { film: Film; tick: number }) {
+function Trail({ frames, tick }: { frames: Frame[]; tick: number }) {
   return (
     <g>
-      {film.frames
+      {frames
         .slice(0, tick)
-        .filter((_, i) => i % 6 === 0)
+        .filter((_, i) => i % 6 === 0 && frames[i].y < 365)
         .map((p, i) => (
           <circle
             key={i}
@@ -100,6 +102,8 @@ function Trail({ film, tick }: { film: Film; tick: number }) {
 export function Course({ model: s, film, tick, bind, selected, won }: SceneProps<Track>) {
   const ball = film?.frames[tick] ?? { ...s.start, spin: 0, ice: 1 }
   const live = !!film
+  const events = film?.events ?? []
+  const chain = s.pieces.some((p) => isMechanism(p.kind))
   const support = s.pieces.length === 1 && isBoard(s.pieces[0]) && s.pieces[0].kind !== 'spring'
   const actor = s.bell ? { x: 146, y: 365 } : { x: s.goal.x, y: 365 }
   const first = s.pieces.find(isBoard)
@@ -131,9 +135,9 @@ export function Course({ model: s, film, tick, bind, selected, won }: SceneProps
       >
         <Friend id={s.friend} {...actor} size={s.bell ? 224 : 206} win={won} flip={s.goal.x < 480} />
       </g>
-      {!s.bell && !s.lab && !live && <Thought s={s} />}
+      {!s.bell && !s.lab && !live && !chain && <Thought s={s} />}
       {!s.bell && !s.lab && <Crane {...s.start} open={live} />}
-      {!live && first && !s.bell && !s.lab && hintY > s.start.y + 32 && (
+      {!live && !chain && first && !s.bell && !s.lab && hintY > s.start.y + 32 && (
         <path
           d={`M${s.start.x} ${s.start.y + 37}V${hintY}`}
           stroke="#fffbea"
@@ -144,16 +148,23 @@ export function Course({ model: s, film, tick, bind, selected, won }: SceneProps
         />
       )}
       {support && <Stand {...s.pieces[0]} />}
+      {chain && <Links pieces={s.pieces} events={events} tick={tick} selected={live ? -1 : selected} />}
       {s.pieces.map((p, i) => {
         const active = selected === i && !live
-        const remaining = heated(s, p) ? ball.ice : 1
+        const remaining = iceLeft(s, p, events, tick)
         return (
           <g
             key={i}
             transform={`translate(${p.x} ${p.y})`}
             {...(p.fixed ? {} : bind(i, parts[p.kind] + ' ' + (i + 1)))}
           >
-            {isBoard(p) ? (
+            {isMechanism(p.kind) ? (
+              <DeviceArt
+                {...{ p, i, active, tick, events }}
+                item={s.item}
+                source={p.input === undefined ? undefined : s.pieces[p.input]}
+              />
+            ) : isBoard(p) ? (
               <>
                 <g transform={`rotate(${p.angle})`}>
                   <rect x={-p.width / 2 - 12} y="-33" width={p.width + 24} height={66} fill="transparent" />
@@ -193,14 +204,28 @@ export function Course({ model: s, film, tick, bind, selected, won }: SceneProps
                 {active && (
                   <circle r="58" stroke="#fffadf" fill="#ffffff38" strokeWidth="4" strokeDasharray="8 5" />
                 )}
-                <Tool p={p} live={live} tick={tick} />
+                <Tool p={p} live={live && (p.input === undefined || powered(events, i, tick))} tick={tick} />
               </>
             )}
           </g>
         )
       })}
-      {film && <Trail film={film} tick={tick} />}
-      {film && !won && tick === film.frames.length - 1 && (
+      {film && <Trail frames={film.frames} tick={tick} />}
+      {film?.shots?.map(({ start, frames }, i) => {
+        const b = frames[tick - start]
+        if (!b) return null
+        return (
+          <g key={i}>
+            <Trail frames={frames} tick={tick - start} />
+            {b.y <= 365 && !(won && s.item === 'apple') && (
+              <g transform={`translate(${b.x} ${b.y}) rotate(${(b.spin * 180) / Math.PI})`}>
+                <ObjectArt item={s.item} />
+              </g>
+            )}
+          </g>
+        )
+      })}
+      {film && (!chain || ball.y <= 365) && !won && tick === film.frames.length - 1 && (
         <circle
           cx={ball.x}
           cy={ball.y}
@@ -211,7 +236,7 @@ export function Course({ model: s, film, tick, bind, selected, won }: SceneProps
           strokeDasharray="9 6"
         />
       )}
-      {!(won && s.item === 'apple') && (
+      {(!chain || ball.y <= 365) && !(won && s.item === 'apple') && (
         <g
           {...(s.lab ? bind(-1, 'Déplacer le départ') : {})}
           transform={`translate(${ball.x} ${ball.y}) rotate(${(ball.spin * 180) / Math.PI})`}

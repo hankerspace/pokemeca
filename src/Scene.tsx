@@ -1,3 +1,4 @@
+import { isMechanism } from './chain'
 import { useRef, type PointerEvent, type SVGProps } from 'react'
 import { adjust, clamp, copy, distance, isBoard, type Film } from './engine'
 import { type Machine, type Point } from './missions'
@@ -39,6 +40,12 @@ export function Scene({
     if (model.type === 'power') return edit(adjust(model, index, 1), index)
     if (model.type === 'track' && index >= 0 && where) {
       const p = model.pieces[index]
+      if (!model.lab && (p.kind === 'gear' || p.kind === 'circuit' || p.kind === 'lever')) {
+        return edit(
+          adjust(model, index, (p.kind === 'circuit' ? where.y < p.y : where.x < p.x) ? -1 : 1),
+          index,
+        )
+      }
       if (isBoard(p) && Math.abs(where.x - p.x) > p.width * 0.22) {
         return edit(adjust(model, index, where.x < p.x ? -1 : 1), index)
       }
@@ -96,6 +103,9 @@ export function Scene({
       const sign = start.x < p.x ? -1 : 1
       const angle = (Math.atan2(sign * dy, Math.max(Math.abs(start.x - p.x), 80)) * 180) / Math.PI
       p.angle = clamp(p.angle + Math.round(angle / 12) * 12, -36, 36)
+    } else if (isMechanism(p.kind)) {
+      if (p.kind === 'lever') return edit(adjust(original, i, Math.round(dx / 54)), i)
+      return
     } else {
       p.angle = Math.round((Math.atan2(at.y - p.y, at.x - p.x) * 4) / Math.PI) * 45
     }
@@ -104,7 +114,12 @@ export function Scene({
   const props = { bind, film, tick, won, selected }
   return (
     <section
-      className={'scene ' + model.type + (model.type === 'track' && model.lab ? ' free' : '')}
+      className={
+        'scene ' +
+        model.type +
+        (model.type === 'track' && model.lab ? ' free' : '') +
+        (model.type === 'track' && model.pieces.some((p) => isMechanism(p.kind)) ? ' chain' : '')
+      }
       aria-label="Ta machine"
     >
       <svg

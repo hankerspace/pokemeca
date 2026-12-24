@@ -39,7 +39,7 @@ test('Les repères de chaque machine respectent la durée de la simulation et so
     let model = mission.model
     const failure = simulate(model)
     assert.equal(cues(model, failure).at(-1).sound, 'plop')
-    for (let i = 0; i < mission.solution.length; i++) model = guide(model, mission.solution).model
+    for (let i = 0; i <= mission.solution.length; i++) model = guide(model, mission.solution).model
     const film = simulate(model)
     const sequence = cues(model, film)
     assert.equal(sequence.at(-1).sound, 'star')

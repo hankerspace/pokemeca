@@ -1,4 +1,14 @@
-import { missions, workshop, parts, items, type Machine, type Track, type Kind } from './missions.ts'
+import { canLink, isMechanism } from './chain.ts'
+import {
+  firstChain,
+  missions,
+  workshop,
+  parts,
+  items,
+  type Machine,
+  type Track,
+  type Kind,
+} from './missions.ts'
 import { simulate } from './engine.ts'
 
 export const labIndex = missions.length
@@ -60,11 +70,16 @@ function validLab(s: Track) {
     Array.isArray(s.pieces) &&
     s.pieces.length <= 12 &&
     s.pieces.every(
-      (p) =>
+      (p, i) =>
         pos(p) &&
         Number.isFinite(p.angle) &&
         Number.isFinite(p.width) &&
         Object.hasOwn(parts, p.kind) &&
+        (p.input === undefined || (Number.isInteger(p.input) && canLink(s.pieces, p.input, i))) &&
+        (!isMechanism(p.kind) ||
+          (Number.isInteger(p.setting) &&
+            p.setting! >= (p.kind === 'lever' ? -1 : 0) &&
+            p.setting! <= (p.kind === 'circuit' ? 3 : 1))) &&
         (p.helper === undefined || (Number.isInteger(p.helper) && p.helper >= 1 && p.helper <= 151)),
     )
   )
@@ -75,6 +90,11 @@ export function readSave(raw: string | null): Save {
   if (!raw) return empty
   try {
     const s: Save = JSON.parse(raw)
+    // In the first edition the free workshop occupied the slot after mission 18.
+    if (Array.isArray(s.mistakes) && s.mistakes.length === firstChain) {
+      if (s.index === firstChain) s.index = labIndex
+      s.mistakes.push(...missions.slice(firstChain).map(() => 0))
+    }
     if (
       !Number.isInteger(s.index) ||
       s.index < 0 ||

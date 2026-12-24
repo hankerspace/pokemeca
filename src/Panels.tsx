@@ -1,6 +1,12 @@
+import { accepts, canLink, connect, device, extend, mechanisms, powerTool, transmits } from './chain'
+import { DeviceArt } from './ChainArt'
+import { example } from './engine'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   grades,
+  firstChain,
+  gradeFor,
+  indicesForGrade,
   subjects,
   missions,
   items,
@@ -17,18 +23,75 @@ import { pokedex, pokemon } from './team'
 import { Pixel } from './Pixel'
 import { Cog, Plank, ObjectArt } from './Art'
 
-export type Panel = 'missions' | 'album' | 'options' | 'tools' | 'help'
+export type Panel = 'missions' | 'album' | 'options' | 'tools' | 'help' | 'links'
 const titles = {
   missions: 'Les missions',
   album: 'Mon album',
   options: 'Réglages',
   tools: 'Boîte à outils',
   help: 'Comment jouer ?',
+  links: 'Relier les pièces',
 }
 function partner(m: Machine) {
   return m.type === 'lever' ? m.friends[0] : m.friend
 }
+function Wiring({ lab, selected, apply }: { lab: Track; selected: number; apply: (m: Track) => void }) {
+  const pieces = lab.pieces
+  const label = (index: number) => parts[pieces[index].kind] + ' ' + (index + 1)
+  const target = pieces[selected]
+  const connections = (incoming: boolean) => {
+    const rows = pieces.flatMap((_, i) => {
+      const [from, to] = incoming ? [i, selected] : [selected, i]
+      if (!canLink(pieces, from, to)) return []
+      const old = pieces[to].input
+      const linked = old === from
+      const electric = pieces[from].kind === 'circuit'
+      return [
+        <button
+          key={i}
+          className={'row linkRow' + (linked ? ' connected' : '')}
+          onClick={() => apply(connect(lab, linked ? undefined : from, to))}
+        >
+          <Pixel name={electric ? 'bolt' : 'gear'} />
+          <span>
+            <small>{linked ? 'Débrancher' : old === undefined ? 'Relier' : 'Remplacer ' + label(old)}</small>
+            {label(from)} → {label(to)}
+          </span>
+          <Pixel name={linked ? 'close' : 'add'} size={18} />
+        </button>,
+      ]
+    })
+    return rows.length > 0 ? (
+      <>
+        <h3>{incoming ? 'Reçoit de' : 'Entraîne'}</h3>
+        {rows}
+      </>
+    ) : (
+      <p>
+        {incoming
+          ? target.kind === 'lamp' || powerTool(target.kind)
+            ? 'Ajoute un circuit pour fournir du courant.'
+            : 'Ajoute un levier ou un engrenage pour transmettre le mouvement.'
+          : target.kind === 'circuit'
+            ? 'Ajoute une lampe, une pince, une barrière ou un pouvoir à alimenter.'
+            : 'Ajoute un engrenage, un circuit, une pince ou une barrière à entraîner.'}
+      </p>
+    )
+  }
+  return (
+    <>
+      <p className="wireName">{label(selected)}</p>
+      {accepts(target.kind) && connections(true)}
+      {transmits(target.kind) && connections(false)}
+      <p className="note">
+        Une pièce peut en entraîner plusieurs. Chaque pièce reçoit le mouvement ou le courant d’une seule
+        autre pièce.
+      </p>
+    </>
+  )
+}
 export function PanelView({
+  selected,
   name,
   save,
   change,
@@ -37,6 +100,7 @@ export function PanelView({
   open,
   edit,
 }: {
+  selected: number
   name: Panel
   save: Save
   change: (s: Save) => void
@@ -46,7 +110,7 @@ export function PanelView({
   edit: (m: Track, i: number) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [grade, setGrade] = useState(Math.floor(Math.min(labIndex - 1, save.index) / 3))
+  const [grade, setGrade] = useState(gradeFor(Math.min(labIndex - 1, save.index)))
   const [tab, setTab] = useState(0)
   const [remove, setRemove] = useState(-1)
   const [choice, setChoice] = useState(0)
@@ -69,13 +133,25 @@ export function PanelView({
   const lab = save.lab
   function add(p: Part) {
     const i = lab.pieces.length
-    edit(
-      {
-        ...lab,
-        pieces: [...lab.pieces, { ...p, move: true, x: 385 + ((i * 113) % 224), y: 90 + ((i * 71) % 195) }],
-      },
-      i,
-    )
+    const positions = [
+      [220, 210],
+      [412, 104],
+      [578, 127],
+      [738, 109],
+      [618, 288],
+      [360, 280],
+      [122, 102],
+      [535, 220],
+      [275, 109],
+      [700, 224],
+      [166, 305],
+      [476, 318],
+    ]
+    const [x, y] =
+      positions.find(([x, y]) =>
+        lab.pieces.every((q) => Math.abs(q.x - x) > (q.width + p.width) / 2 + 4 || Math.abs(q.y - y) > 90),
+      ) ?? positions[i]
+    edit(extend(lab, { ...p, x, y }), i)
     close()
   }
   const toolbox: Partial<Record<Kind, Part>> = {
@@ -93,7 +169,7 @@ export function PanelView({
       <img src={pokemon(partner(missions[idx].model)).photo} alt="" />
       <span>
         <small>
-          {grades[Math.floor(idx / 3)]} · Mission {idx + 1}
+          {grades[gradeFor(idx)]} · Mission {idx + 1}
         </small>
         {missions[idx].title}
       </span>
@@ -139,10 +215,7 @@ export function PanelView({
             disabled={full}
             onClick={() => {
               const tool = toolbox[ability(choice)]!
-              const labWithFriend = {
-                ...lab,
-                pieces: [...lab.pieces, { ...tool, helper: choice, move: true, x: 466, y: 116 }],
-              }
+              const labWithFriend = extend(lab, { ...tool, helper: choice, x: 466, y: 116 })
               select(labIndex, labWithFriend)
             }}
           >
@@ -157,8 +230,20 @@ export function PanelView({
     content = (
       <>
         {tabs(grades, grade, setGrade)}
-        <h3>{subjects[grade]}</h3>
-        {[0, 1, 2].map((n) => missionRow(grade * 3 + n))}
+        <button
+          className="mini chainNav"
+          aria-pressed={grade === grades.length}
+          onClick={() => setGrade(grades.length)}
+        >
+          <Pixel name="bolt" size={18} />
+          Défis en chaîne · 6 missions
+        </button>
+        {grade === grades.length ? (
+          missions.slice(firstChain).map((_, i) => missionRow(firstChain + i))
+        ) : (
+          <h3>{subjects[grade]}</h3>
+        )}
+        {indicesForGrade(grade).map((i) => missionRow(i))}
         <button aria-label="Atelier libre" className="row labrow" onClick={() => select(labIndex)}>
           <svg width="48" height="48" viewBox="-45 -45 90 90">
             <Cog />
@@ -250,7 +335,7 @@ export function PanelView({
             <button
               key={i}
               onClick={() => {
-                const next = [0, 1, 2].map((n) => i * 3 + n).find((n) => !save.wins[n])
+                const next = indicesForGrade(i).find((n) => !save.wins[n])
                 select(next ?? i * 3)
               }}
               aria-pressed={i === grade && save.index !== labIndex}
@@ -297,15 +382,33 @@ export function PanelView({
           Dans l’atelier, déplace les pièces par le milieu, même le départ et le Pokémon d’arrivée. Utilise «
           Ajouter » pour choisir la balle, un outil ou un Pokémon. Enregistre ton invention avec la disquette.
         </p>
+        <h3>Crée une réaction en chaîne</h3>
+        <p>
+          Fais tomber une bille sur un levier. Ajoute un engrenage, un circuit et une pince. Les pièces se
+          relient au dernier mécanisme compatible. Choisis « Relier » pour changer les liaisons. Une courroie
+          transmet le mouvement, un câble rouge et bleu transporte le courant.
+        </p>
+        <p>Pour essayer un montage prêt à lancer, ouvre « Ajouter » puis « Modèles ».</p>
         <button className="mini yellow" onClick={close}>
           J’ai compris
         </button>
       </div>
     )
+  if (name === 'links')
+    content = (
+      <Wiring
+        lab={lab}
+        selected={selected}
+        apply={(m) => {
+          edit(m, selected)
+          close()
+        }}
+      />
+    )
   if (name === 'tools')
     content = (
       <>
-        {tabs(['Pièces', 'Départ', 'Arrivée'], tab, setTab)}
+        {tabs(['Pièces', 'Départ', 'Arrivée', 'Modèles'], tab, setTab)}
         {tab === 0 && (
           <>
             <p>
@@ -313,6 +416,24 @@ export function PanelView({
                 ? 'Retire une pièce pour en ajouter une autre.'
                 : lab.pieces.length + ' / 12 pièces · Déplace-les par le milieu.'}
             </p>
+            <div className="tools chainTools">
+              {mechanisms.map((k) => (
+                <button key={k} disabled={full} onClick={() => add(device(k, 0, 0))}>
+                  <svg
+                    viewBox={
+                      k === 'gate'
+                        ? '-104 -100 208 200'
+                        : k === 'lever'
+                          ? '-120 -67 240 134'
+                          : '-84 -62 168 124'
+                    }
+                  >
+                    <DeviceArt p={device(k, 0, 0)} item={lab.item} />
+                  </svg>
+                  {parts[k]}
+                </button>
+              ))}
+            </div>
             <div className="tools">
               {Object.entries(toolbox).map(([k, p], i) => (
                 <button key={k} disabled={full} onClick={() => add(p)}>
@@ -371,6 +492,37 @@ export function PanelView({
           </div>
         )}
         {tab === 2 && friends(true)}
+        {tab === 3 && (
+          <>
+            <p>Choisis un modèle à modifier. « Annuler » ramène ton ancien montage.</p>
+            <button
+              className="mini"
+              onClick={() => {
+                edit({ ...workshop(), pieces: [] }, 0)
+                close()
+              }}
+            >
+              Atelier vide
+            </button>
+            {missions
+              .slice(firstChain)
+              .reverse()
+              .map((m) => (
+                <button
+                  key={m.title}
+                  className="row"
+                  onClick={() => {
+                    edit(example(m), 0)
+                    close()
+                  }}
+                >
+                  <Pixel name="gear" />
+                  <span>{m.title}</span>
+                  <Pixel name="arrow" />
+                </button>
+              ))}
+          </>
+        )}
       </>
     )
   return (

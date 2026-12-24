@@ -50,24 +50,24 @@ test('GS · deux essais, aide, ralenti et sauvegarde hors connexion', async ({ p
   await expect(page.locator('.dex button:enabled')).toHaveCount(15)
 })
 
-test('Les 18 machines se terminent avec les contrôles du jeu', async ({ page }) => {
+test('Les 24 machines se terminent avec les contrôles du jeu', async ({ page }) => {
   test.setTimeout(90000)
   for (const [i, m] of missions.entries()) {
     await expect(page.locator('.status h1')).toHaveText(m.title)
     await button(page, 'Un indice').click()
-    for (let n = 0; n < m.solution.length; n++) {
+    for (let n = 0; n <= m.solution.length; n++) {
       await button(page, 'Aide-moi').click()
       if ((await page.locator('.status p').innerText()).includes('Essaie maintenant')) break
     }
     await run(page)
     await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
     await expect(page.locator('.stars')).toHaveText(String(i + 1))
-    if (i < 17) await button(page, 'Suite').click()
+    if (i < missions.length - 1) await button(page, 'Suite').click()
   }
   await page.reload()
-  await expect(button(page, '18 étoiles')).toBeVisible()
+  await expect(button(page, missions.length + ' étoiles')).toBeVisible()
   await button(page, 'Album').click()
-  await expect(page.locator('dialog .row')).toHaveCount(18)
+  await expect(page.locator('dialog .row')).toHaveCount(missions.length)
   await button(page, 'Mes Pokémon').click()
   await expect(page.locator('.dex button:enabled')).toHaveCount(151)
 })
@@ -169,4 +169,71 @@ test('Sur un écran vertical, les fils agrandis répondent au toucher', async ({
   await run(page)
   await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
   await page.close()
+})
+
+test('Atelier vide · construire une machine de quatre pièces puis corriger le sens de rotation', async ({
+  page,
+}) => {
+  await button(page, 'Atelier libre').click()
+  await button(page, 'Ajouter').click()
+  await button(page, 'Modèles').click()
+  await button(page, 'Atelier vide').click()
+  for (const name of ['Levier', 'Engrenage', 'Circuit', 'Pince']) {
+    await button(page, 'Ajouter').click()
+    await button(page, name).click()
+  }
+  await run(page)
+  await expect(page.locator('.status p')).toContainText('à l’envers')
+  await button(page, 'Modifier').click()
+  await page.locator('.chooser button').filter({ hasText: 'Engrenage' }).click()
+  await button(page, '3 roues').click()
+  await run(page)
+  await expect(page.locator('.status h1')).toHaveText('Cible atteinte !')
+})
+test('Téléphone · débrancher et rebrancher la pince, retrouver la chaîne dans l’album', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await button(page, 'Atelier libre').click()
+  await button(page, 'Ajouter').click()
+  await button(page, 'Modèles').click()
+  await button(page, 'La grande réaction en chaîne').click()
+  for (const [width, height] of [
+    [320, 600],
+    [844, 390],
+    [375, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.locator('.chooser button').filter({ hasText: 'Pince' }).click()
+  await button(page, 'Relier').click()
+  const wire = page.locator('.linkRow').filter({ hasText: 'Engrenage 2 → Pince 5' })
+  await expect(wire).toContainText('Débrancher')
+  await wire.click()
+  await run(page)
+  await expect(page.locator('.status p')).toContainText('débranchée')
+  await button(page, 'Modifier').click()
+  await button(page, 'Relier').click()
+  await expect(wire).toContainText('Relier')
+  await wire.click()
+  await button(page, 'Garder').click()
+  await button(page, 'Retirer').click()
+  await page.reload()
+  await button(page, 'Album').click()
+  await page.locator('.row').filter({ hasText: 'Invention 1' }).click()
+  await expect(page.locator('.chooser button')).toHaveCount(7)
+  await run(page)
+  await expect(page.locator('.status h1')).toHaveText('Cible atteinte !')
+})
+test('Défis en chaîne · rétablir les deux contacts du circuit à la main', async ({ page }) => {
+  await button(page, 'Missions').click()
+  await button(page, 'Défis en chaîne · 6 missions').click()
+  await expect(page.locator('.row:not(.labrow)')).toHaveCount(6)
+  await page.locator('.row').filter({ hasText: 'La barrière électrique' }).click()
+  await button(page, 'Fermer').click()
+  await run(page)
+  await expect(page.locator('.status p')).toContainText('fil du bas')
+  await button(page, 'Modifier').click()
+  await button(page, 'Tourner le fil').click()
+  await run(page)
+  await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
 })

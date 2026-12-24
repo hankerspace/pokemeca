@@ -1,7 +1,18 @@
 import {
+  isMechanism,
+  powered,
+  elapsed,
+  engage,
+  linkProblem,
+  leverPose,
+  pivot,
+  type Timeline,
+} from './chain.ts'
+import {
   pt,
   type Lever,
   type Machine,
+  type Mission,
   type Part,
   type Point,
   type Power,
@@ -15,7 +26,14 @@ export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const center = 365
 export const radius = 23
 export type Frame = Point & { spin: number; hit: number; ice: number }
-export type Film = { frames: Frame[]; win: boolean; message: string; fault?: number }
+export type Film = {
+  frames: Frame[]
+  win: boolean
+  message: string
+  fault?: number
+  events?: Timeline
+  shots?: { start: number; frames: Frame[] }[]
+}
 const frame = (pos: Point, spin = 0, hit = -1, ice = 1): Frame => ({ ...pos, spin, hit, ice })
 const still = (win: boolean, message: string, fault?: number): Film => ({
   frames: Array.from({ length: 166 }, () => frame(pt(0, 0))),
@@ -24,7 +42,7 @@ const still = (win: boolean, message: string, fault?: number): Film => ({
   fault,
 })
 export const isBoard = (p: Part) => p.kind === 'ramp' || p.kind === 'spring'
-export const dir = (p: Part) => pt(Math.cos(radians(p.angle)), Math.sin(radians(p.angle)))
+export const dir = (p: { angle: number }) => pt(Math.cos(radians(p.angle)), Math.sin(radians(p.angle)))
 function inBeam(p: Part, x: number, y: number, reach: number) {
   const d = dir(p),
     along = (x - p.x) * d.x + (y - p.y) * d.y
@@ -37,32 +55,57 @@ export function heat(s: Track) {
   return s.pieces.some((p) => heated(s, p))
 }
 
-// Fixed 1/120 s substeps. Resolve a disk against each oriented box in its local frame.
+export function iceLeft(s: Track, ice: Part, events: Timeline, tick: number) {
+  let remaining = 1
+  if (ice.kind === 'ice')
+    s.pieces.forEach((p, i) => {
+      if (p.kind !== 'flame' || !inBeam(p, ice.x, ice.y, 235)) return
+      const e = events[i]
+      if (p.input !== undefined && (!e || !powered(events, i, tick))) return
+      const start = e ? e.at + e.delay : 0
+      remaining = Math.min(remaining, Math.max(0, 1 - ((tick - start) * 2) / 61))
+    })
+  return remaining
+}
+
+function launch(pos: Point, start: number, bell = false) {
+  return {
+    x: pos.x,
+    y: pos.y,
+    vx: bell ? 189 : 0,
+    vy: bell ? -295 : 0,
+    spin: 0,
+    hit: -1,
+    slow: 0,
+    exited: false,
+    start,
+    frames: [frame(pt(pos.x, pos.y))],
+  }
+}
+type Moving = ReturnType<typeof launch>
+
+// Fixed 1/120 s substeps. Each released object uses the same collision model.
 export function trajectory(s: Track): Film {
-  let { x, y } = s.start
-  let vx = s.bell ? 189 : 0,
-    vy = s.bell ? -295 : 0
-  let spin = 0,
-    last = -1,
-    slow = 0,
-    ice = 1,
-    hit = -1
-  const frames = [frame(s.start)]
-  const dt = 1 / 120,
-    melts = heat(s),
-    steel = s.item === 'steel'
-  const shapes = s.pieces.map((p) => ({ p, d: dir(p), warming: heated(s, p) }))
-  for (let i = 1; i <= 660; i++) {
+  const events: Timeline = s.pieces.map(() => null)
+  const primary = launch(s.start, 0, s.bell)
+  const balls = [primary]
+  const film: Film = { frames: primary.frames, shots: [], events, win: false, message: '' }
+  const dt = 1 / 120
+  const shapes = s.pieces.map((p) => ({ p, d: dir(p) }))
+  const chained = s.pieces.some((p) => isMechanism(p.kind))
+  let last = -1
+  function move(b: Moving, tick: number) {
+    let { x, y, vx, vy } = b
     let ax = 0,
       ay = s.item === 'balloon' ? -125 : 760
-    if (melts) ice = Math.max(0, 1 - i / 61)
-    for (const { p, d } of shapes) {
+    for (const [index, { p, d }] of shapes.entries()) {
+      if (p.input !== undefined && !powered(events, index, tick)) continue
       if ((p.kind === 'wind' || p.kind === 'jet') && inBeam(p, x, y, 340)) {
         const force = p.kind === 'wind' ? 510 : 1250
         ax += d.x * force
         ay += d.y * force
       }
-      if (p.kind === 'magnet' && steel) {
+      if (p.kind === 'magnet' && s.item === 'steel') {
         const length = Math.max(1, Math.hypot(p.x - x, p.y - y))
         if (length < 380) {
           const force = Math.min(625, 160000 / length)
@@ -75,14 +118,31 @@ export function trajectory(s: Track): Film {
     vy += ay * dt
     x += vx * dt
     y += vy * dt
-    for (const [index, { p, d, warming }] of shapes.entries()) {
-      const remaining = warming ? ice : 1
-      if (!isBoard(p) && !(p.kind === 'ice' && remaining > 0.03)) continue
-      const half = p.width / 2,
-        height = p.kind === 'ice' ? 46 * remaining : 13
-      const dy = y - p.y - (warming ? 46 * (1 - remaining) : 0)
-      const u = (x - p.x) * d.x + dy * d.y,
-        v = dy * d.x - (x - p.x) * d.y
+    for (const [index, shape] of shapes.entries()) {
+      const { p } = shape
+      let d = shape.d,
+        cx = p.x,
+        cy = p.y,
+        height = 13
+      if (p.kind === 'ice') {
+        const remaining = iceLeft(s, p, events, tick)
+        if (remaining <= 0.03) continue
+        height = 46 * remaining
+        cy += 46 - height
+      } else if (p.kind === 'lever') {
+        const pose = leverPose(p, events[index], tick)
+        cx = pose.x
+        cy = pose.y
+        d = dir(pose)
+      } else if (p.kind === 'gate') {
+        const openness = events[index]?.output ? elapsed(events, index, tick) : 0
+        if (openness === 1) continue
+        height = 70 * (1 - openness)
+        cy -= 70 * openness
+      } else if (!isBoard(p)) continue
+      const half = p.width / 2
+      const u = (x - cx) * d.x + (y - cy) * d.y,
+        v = (y - cy) * d.x - (x - cx) * d.y
       const offU = u - clamp(u, -half, half),
         offV = v - clamp(v, -height, height)
       const dist = Math.hypot(offU, offV)
@@ -94,7 +154,10 @@ export function trajectory(s: Track): Film {
       const incoming = vx * nx + vy * ny
       if (incoming >= 0) continue
       last = index
-      if (incoming < -30) hit = index
+      if (incoming < -30) b.hit = index
+      if (p.kind === 'lever' && ny < 0 && Math.abs(u - pivot(p)) > 7) {
+        engage(s.pieces, events, index, Math.ceil(tick), Math.sign(u - pivot(p)))
+      }
       const bounce =
         p.kind === 'spring' ? Math.max(435, -incoming * 0.97) : incoming < -180 ? -incoming * 0.085 : 0
       vx += nx * (bounce - incoming)
@@ -104,29 +167,52 @@ export function trajectory(s: Track): Film {
         vy *= 0.999
       }
     }
-    spin += (vx * dt) / radius
-    if (i % 2 === 0) {
-      frames.push(frame(pt(x, y), spin, hit, ice))
-      hit = -1
-    }
-    if (distance(s.goal, pt(x, y)) <= (s.bell ? 60 : 94)) return { frames, win: true, message: '' }
-    slow = Math.abs(vx) + Math.abs(vy) < 2 ? slow + 1 : 0
-    if (slow > 54 || y > center || y < -150 || x < -55 || x > 1015) break
+    b.spin += (vx * dt) / radius
+    b.slow = Math.abs(vx) + Math.abs(vy) < 2 ? b.slow + 1 : 0
+    b.exited = y > center || y < -150 || x < -55 || x > 1015
+    Object.assign(b, { x, y, vx, vy })
   }
-  const blocked = last >= 0 && s.pieces[last].kind === 'ice' && !shapes[last].warming
+  for (let i = 1; i <= (chained ? 1920 : 660); i++) {
+    const tick = i / 2
+    for (const ball of balls) {
+      if (!ball.exited) move(ball, tick)
+      if (distance(s.goal, ball) <= (s.bell ? 60 : 94)) film.win = true
+    }
+    if (i % 2 === 0) {
+      const ice = Math.min(1, ...s.pieces.map((p) => iceLeft(s, p, events, tick)))
+      for (const b of balls) {
+        b.frames.push(frame(pt(b.x, b.y), b.spin, b.hit, ice))
+        b.hit = -1
+      }
+      events.forEach((e, index) => {
+        const p = s.pieces[index]
+        if (!e || !e.output || e.at + e.delay !== tick || p.kind !== 'dropper') return
+        const b = launch(p, tick)
+        balls.push(b)
+        film.shots!.push({ start: b.start, frames: b.frames })
+      })
+    }
+    if (film.win) return film
+    if (balls.every((b) => b.exited || b.slow > 54) && !events.some((e) => e && e.at + e.delay >= tick)) break
+  }
+  const { x, slow } = balls.at(-1)!
+  const blocked = last >= 0 && s.pieces[last].kind === 'ice'
   const wrongWay = (x - s.start.x) * (s.goal.x - s.start.x) < -15
-  const message = blocked
-    ? 'La glace bloque encore le passage.'
-    : wrongWay
-      ? 'Ça part de l’autre côté ! Essaie dans l’autre sens.'
-      : slow > 54
-        ? 'Ça s’arrête ici. Comment donner de l’élan ?'
-        : x < s.goal.x - 65
-          ? 'Il manque un peu de distance vers la droite.'
-          : x > s.goal.x + 65
-            ? 'Il faut aller un peu plus à gauche.'
-            : 'Presque ! Regarde la hauteur du passage.'
-  return { frames, win: false, message, fault: last }
+  film.message =
+    linkProblem(s.pieces, events) ??
+    (blocked
+      ? 'La glace bloque encore le passage.'
+      : wrongWay
+        ? 'Ça part de l’autre côté ! Essaie dans l’autre sens.'
+        : slow > 54
+          ? 'Ça s’arrête ici. Comment donner de l’élan ?'
+          : x < s.goal.x - 65
+            ? 'Il manque un peu de distance vers la droite.'
+            : x > s.goal.x + 65
+              ? 'Il faut aller un peu plus à gauche.'
+              : 'Presque ! Regarde la hauteur du passage.')
+  film.fault = last
+  return film
 }
 
 export function torque(s: Lever) {
@@ -194,6 +280,10 @@ export function adjust(model: Machine, selected: number, delta: number): Machine
     const p = m.pieces[selected]
     if (!p || p.fixed) return m
     if (isBoard(p)) p.angle = clamp(p.angle + delta * 12, -36, 36)
+    else if (p.kind === 'lever') p.setting = clamp((p.setting ?? 0) + delta, -1, 1)
+    else if (p.kind === 'gear') p.setting = p.setting ? 0 : 1
+    else if (p.kind === 'circuit') p.setting = (p.setting ?? 0) ^ (delta < 0 ? 1 : 2)
+    else if (isMechanism(p.kind)) return m
     else if (p.kind === 'magnet') p.x = clamp(p.x + delta * 58, 72, 888)
     else if (p.kind === 'ice') p.y = clamp(p.y + delta * 30, 62, 325)
     else p.angle = (p.angle + delta * 45 + 360) % 360
@@ -218,7 +308,14 @@ export function guide(model: Machine, solution: number[]) {
     let j = 0
     m.pieces.forEach((p, i) => {
       if (p.fixed || index !== -1) return
-      if (p.kind === 'magnet') {
+      if (isMechanism(p.kind)) {
+        const setting = solution[j++]
+        if (setting !== p.setting) {
+          p.setting =
+            p.kind === 'circuit' ? (p.setting ?? 0) ^ (((p.setting ?? 0) ^ setting) & 1 ? 1 : 2) : setting
+          index = i
+        }
+      } else if (p.kind === 'magnet') {
         const x = solution[j++],
           y = solution[j++]
         if (x !== p.x || y !== p.y) {
@@ -260,4 +357,17 @@ export function guide(model: Machine, solution: number[]) {
     }
   }
   return { model: m, index }
+}
+
+// The workshop examples use the same solutions and physics as the missions.
+export function example(mission: Mission): Track {
+  let model = mission.model
+  if (model.type !== 'track') throw new Error('Ce montage ne tient pas sur la piste.')
+  // The switch and the return wire can each need one adjustment.
+  for (let n = 0; n < mission.solution.length * 2; n++) {
+    const change = guide(model, mission.solution)
+    if (change.index === -1 || change.model.type !== 'track') break
+    model = change.model
+  }
+  return { ...model, lab: true, pieces: model.pieces.map((p) => ({ ...p, fixed: false, move: true })) }
 }

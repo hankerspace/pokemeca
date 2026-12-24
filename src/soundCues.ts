@@ -1,4 +1,4 @@
-import { heat, rotation, torque, type Film } from './engine.ts'
+import { rotation, torque, type Film } from './engine.ts'
 import type { Machine } from './missions.ts'
 
 // Début et durée en secondes dans atelier.mp3. Les extraits sont séparés de 100 ms.
@@ -37,24 +37,40 @@ export function cues(machine: Machine, film: Film) {
   if (machine.type === 'track') {
     if (machine.bell) add(0, 'wind')
     else add(0, machine.lab ? 'pop' : 'release', 0.32)
-    const tools = new Set(machine.pieces.map((p) => p.kind))
+    const tools = new Set(machine.pieces.filter((p) => p.input === undefined).map((p) => p.kind))
     if (tools.has('wind')) add(5, 'wind')
     if (tools.has('jet')) add(5, 'water')
     if (tools.has('magnet') && machine.item === 'steel') add(7, 'magnet', 0.32)
     if (tools.has('flame')) add(2, 'flame', 0.32)
-    if (heat(machine)) add(23, 'ice', 0.34)
-
-    let previousHit = -10
-    for (const [at, frame] of film.frames.entries()) {
-      if (frame.hit === -1 || at - previousHit < 6) continue
-      const piece = machine.pieces[frame.hit]
-      previousHit = at
-      if (piece.kind === 'spring') add(at, 'spring')
-      else if (piece.kind === 'ice' || machine.item === 'steel') add(at, 'clank', 0.35)
-      else {
-        add(at, 'knock', 0.38)
-        const later = film.frames[at + 15]
-        if (later && Math.abs(later.x - frame.x) > 10) add(at + 12, 'roll', 0.19)
+    const melting = film.frames.findIndex((f) => f.ice < 1)
+    if (melting >= 0) add(melting + 22, 'ice', 0.34)
+    film.events?.forEach((e, i) => {
+      if (!e) return
+      const k = machine.pieces[i].kind
+      if (e.issue) add(e.at, 'knock')
+      else if (k === 'lever') add(e.at, 'peg')
+      else if (k === 'gear') add(e.at, 'gears', 0.28)
+      else if (k === 'circuit') add(e.at, 'current')
+      else if (k === 'dropper') add(e.at + e.delay, 'release')
+      else if (k === 'gate') add(e.at, 'clank')
+      else if (k === 'lamp') add(e.at, 'spark', 0.3)
+      else if (k === 'jet' || k === 'wind' || k === 'magnet' || k === 'flame')
+        add(e.at + e.delay, k === 'jet' ? 'water' : k)
+    })
+    for (const shot of [{ start: 0, frames: film.frames }, ...(film.shots ?? [])]) {
+      let previousHit = -10
+      for (const [n, frame] of shot.frames.entries()) {
+        const at = n + shot.start
+        if (frame.hit === -1 || at - previousHit < 6) continue
+        const piece = machine.pieces[frame.hit]
+        previousHit = at
+        if (piece.kind === 'spring') add(at, 'spring')
+        else if (piece.kind === 'ice' || machine.item === 'steel') add(at, 'clank', 0.35)
+        else {
+          add(at, 'knock', 0.38)
+          const later = shot.frames[n + 15]
+          if (later && Math.abs(later.x - frame.x) > 10) add(at + 12, 'roll', 0.19)
+        }
       }
     }
     if (film.win && machine.bell) add(end, 'bell')
@@ -82,5 +98,6 @@ export function cues(machine: Machine, film: Film) {
 export function adjustment(model: Machine, index: number): Effect {
   if (model.type === 'power') return index < model.gears.length ? 'release' : 'switch'
   if (model.type === 'lever' || model.pieces[index]?.kind === 'ramp') return 'peg'
+  if (model.type === 'track' && model.pieces[index]?.kind === 'circuit') return 'switch'
   return 'pop'
 }

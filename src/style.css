@@ -1156,3 +1156,59 @@ h3 {
     height: 20px;
   }
 }
+.chainNav,
+.linkButton,
+.chainTools button {
+  background: #d7efff;
+}
+.wireName {
+  font-weight: 1000;
+  font-size: 20px;
+}
+.linkRow.connected {
+  background: #d6f7ce;
+}
+.game:has(.free) .chooser {
+  max-width: min(100%, 860px);
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding: 4px 3px 6px;
+  justify-content: safe center;
+  scrollbar-width: thin;
+}
+.game:has(.free) .chooser button {
+  flex: none;
+}
+@media (max-width: 850px) {
+  .actions:has(.purple) .big {
+    min-width: 0;
+    flex: 1;
+    max-width: 28%;
+  }
+}
+@media (max-width: 650px) {
+  .actions:has(.purple) .big {
+    padding-inline: 3px;
+  }
+  .game:has(.free) .extras .mini:not(.listen, .reset) svg {
+    display: none;
+  }
+  .game:has(.free) .extras {
+    gap: 5px;
+  }
+  .game:has(.free) .extras .mini {
+    padding: 6px;
+  }
+  .chooser:has(button:nth-child(4)) button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+}
+.game {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 650px), (max-aspect-ratio: 4/5) {
+  .scene.track.chain .world {
+    width: min(102cqw, 208cqh);
+  }
+}

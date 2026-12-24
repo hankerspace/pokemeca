@@ -1,8 +1,9 @@
+import { accepts, closed, isMechanism, powerTool, machineTools, transmits, withoutPiece } from './chain'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Pixel } from './Pixel'
 import { PanelView, type Panel } from './Panels'
-import { grades, missions, type Machine, type Track, parts } from './missions'
+import { gradeFor, grades, missions, type Machine, type Track, parts } from './missions'
 import { available, key, labIndex, load, modelFor, score } from './save'
 import { adjust, guide, isBoard, simulate, type Film } from './engine'
 import { pokemon } from './team'
@@ -47,7 +48,7 @@ function App() {
   const index = save.index,
     lab = index === labIndex,
     mission = missions[index]
-  const grade = grades[Math.floor(index / 3)]
+  const grade = lab ? null : grades[gradeFor(index)]
   const stars = score(save)
   const sound = useSounds(save.sound, !!panel, model, film, tick, playing)
   const end = film ? film.frames.length - 1 : 0
@@ -56,7 +57,21 @@ function App() {
   const mistakes = save.mistakes[index] ?? 0
   const piece = model.type === 'track' ? model.pieces[selected] : undefined
   const tilt = piece && isBoard(piece)
-  const canAdjust = model.type !== 'track' || !!piece
+  const canAdjust = model.type !== 'track' || (!!piece && !['gate', 'lamp', 'dropper'].includes(piece.kind))
+  const chooser = useRef<HTMLDivElement>(null)
+  const canLink = piece && (transmits(piece.kind) || accepts(piece.kind))
+  useLayoutEffect(() => {
+    if (lab && !film) {
+      const active = chooser.current?.querySelector<HTMLElement>('[aria-pressed=true]')
+      if (active && active.parentElement) {
+        const tray = active.parentElement
+        tray.scrollLeft +=
+          active.getBoundingClientRect().left -
+          tray.getBoundingClientRect().left -
+          (tray.clientWidth - active.offsetWidth) / 2
+      }
+    }
+  }, [selected, lab, film])
   const selectedName =
     model.type === 'lever'
       ? ['Poids gauche', 'Pivot', 'Poids droit'][selected]
@@ -129,10 +144,10 @@ function App() {
   }
   function edit(m: Machine, i: number, record = true) {
     focus(m.type === 'track' ? Math.max(0, Math.min(m.pieces.length - 1, i)) : Math.max(0, i))
-    if (m === model) return
+    if (m === model) return notify('')
     sound.edit(m, i)
     const now = performance.now()
-    if (lab && record && (now - lastChange.current > 140 || undo.length === 0))
+    if (lab && record && (panel || now - lastChange.current > 140 || undo.length === 0))
       setUndo((prev) => [...prev.slice(-29), model])
     lastChange.current = now
     update(m)
@@ -186,11 +201,17 @@ function App() {
     if (canAdjust) edit(adjust(model, selected, direction), selected)
   }
   const labTip =
-    piece?.kind === 'magnet'
-      ? 'L’aimant attire la bille en acier. Choisis-la dans « Ajouter » puis « Départ ».'
-      : piece?.kind === 'flame'
-        ? 'Dirige la flamme vers la glace pour la faire fondre.'
-        : 'Déplace le départ, les pièces et l’arrivée. Puis lance ta machine !'
+    piece && isMechanism(piece.kind)
+      ? piece.kind !== 'lever' && piece.input === undefined
+        ? 'Cette pièce est débranchée. Touche « Relier » pour choisir ce qui la déclenche.'
+        : machineTools[piece.kind].tip
+      : piece && powerTool(piece.kind) && piece.input !== undefined
+        ? 'Ce pouvoir attend le courant. Pour l’utiliser dès le départ, débranche-le dans « Relier ».'
+        : piece?.kind === 'magnet'
+          ? 'L’aimant attire la bille en acier. Choisis-la dans « Ajouter » puis « Départ ».'
+          : piece?.kind === 'flame'
+            ? 'Dirige la flamme vers la glace pour la faire fondre.'
+            : 'Déplace le départ, les pièces et l’arrivée. Puis lance ta machine !'
   const title = done
     ? won
       ? lab
@@ -221,38 +242,50 @@ function App() {
       delay={done && save.sound ? 800 : 0}
     />
   )
-  const horizontal = model.type === 'lever' || piece?.kind === 'magnet'
-  const onlyOne = model.type === 'power'
+  const horizontal = piece?.kind === 'lever' || model.type === 'lever' || piece?.kind === 'magnet'
+  const onlyOne = model.type === 'power' || piece?.kind === 'gear'
+  function actionLabel(right: boolean) {
+    if (piece?.kind === 'gear') return piece.setting ? '2 roues' : '3 roues'
+    if (piece?.kind === 'circuit') return right ? 'Tourner le fil' : closed(piece) ? 'Ouvrir' : 'Fermer'
+    if (piece?.kind === 'lever') return 'Pivot'
+    if (model.type === 'power') {
+      if (selectedName === 'Interrupteur') return 'Basculer'
+      return selectedName === 'Fil' ? 'Tourner' : 'Changer'
+    }
+    if (horizontal || tilt) return right ? 'À droite' : 'À gauche'
+    if (piece?.kind === 'ice') return right ? 'Descendre' : 'Monter'
+    return right ? 'Tourner ↻' : 'Tourner ↺'
+  }
   const controls = [-1, 1].map((d) => {
     const right = d === 1
     if (onlyOne && !right) return null
-    const label = onlyOne
-      ? selectedName === 'Interrupteur'
-        ? 'Basculer'
-        : selectedName === 'Fil'
-          ? 'Tourner'
-          : 'Changer'
-      : horizontal || tilt
-        ? right
-          ? 'À droite'
-          : 'À gauche'
-        : piece?.kind === 'ice'
-          ? right
-            ? 'Descendre'
-            : 'Monter'
-          : right
-            ? 'Tourner ↻'
-            : 'Tourner ↺'
     return (
-      <button key={d} className="big blue" disabled={!canAdjust} onClick={() => changePart(d)}>
+      <button
+        key={d}
+        className="big blue"
+        aria-label={piece?.kind === 'lever' ? 'Pivot à ' + (right ? 'droite' : 'gauche') : undefined}
+        disabled={!canAdjust}
+        onClick={() => changePart(d)}
+      >
         {tilt ? (
           <Tilt right={right} />
         ) : (
           <span className={!right ? 'mirror' : ''}>
-            <Pixel name={horizontal ? 'arrow' : 'replay'} size={24} />
+            <Pixel
+              name={
+                piece?.kind === 'circuit' && !right
+                  ? 'bolt'
+                  : piece?.kind === 'gear'
+                    ? 'gear'
+                    : horizontal
+                      ? 'arrow'
+                      : 'replay'
+              }
+              size={24}
+            />
           </span>
         )}
-        {label}
+        {actionLabel(right)}
       </button>
     )
   })
@@ -309,19 +342,19 @@ function App() {
           <div className="tray">
             {((model.type === 'track' && model.pieces.filter((p) => !p.fixed).length > 1) ||
               model.type !== 'track') && (
-              <div className="chooser">
+              <div ref={chooser} className="chooser">
                 {model.type === 'track' ? (
                   model.pieces.map(
                     (p, i) =>
                       !p.fixed && (
-                        <button key={i} aria-pressed={i === selected} onClick={() => focus(i)}>
+                        <button key={i} aria-pressed={i === selected} onClick={() => edit(model, i)}>
                           {parts[p.kind]} {i + 1}
                         </button>
                       ),
                   )
                 ) : model.type === 'lever' ? (
                   ['Poids gauche', 'Pivot', 'Poids droit'].map((n, i) => (
-                    <button key={i} aria-pressed={selected === i} onClick={() => focus(i)}>
+                    <button key={i} aria-pressed={selected === i} onClick={() => edit(model, i)}>
                       {n}
                     </button>
                   ))
@@ -363,12 +396,16 @@ function App() {
               {reader}
               {lab && model.type === 'track' ? (
                 <>
+                  {canLink && (
+                    <button className="mini linkButton" onClick={() => open('links')}>
+                      <Pixel name="bolt" size={18} />
+                      Relier
+                    </button>
+                  )}
                   <button
                     className="mini"
                     disabled={!piece}
-                    onClick={() =>
-                      edit({ ...model, pieces: model.pieces.filter((_, i) => i !== selected) }, 0)
-                    }
+                    onClick={() => edit(withoutPiece(model, selected), selected)}
                   >
                     <Pixel name="close" size={17} />
                     Retirer
@@ -512,14 +549,18 @@ function App() {
                 <button className="reward" onClick={() => open('album')}>
                   <Pixel name="star" size={22} />
                   +1 étoile
-                  <span>
-                    {available(stars)
-                      .slice(-8, -5)
-                      .map((id) => (
-                        <img key={id} src={pokemon(id).photo} alt="" />
-                      ))}
-                  </span>
-                  +8 Pokémon
+                  {stars <= 18 && (
+                    <>
+                      <span>
+                        {available(stars)
+                          .slice(-8, -5)
+                          .map((id) => (
+                            <img key={id} src={pokemon(id).photo} alt="" />
+                          ))}
+                      </span>
+                      +8 Pokémon
+                    </>
+                  )}
                 </button>
               )}
               {lab && model.type === 'track' && (
@@ -542,6 +583,7 @@ function App() {
       {panel && (
         <PanelView
           key={panel}
+          selected={selected}
           name={panel}
           save={save}
           open={open}

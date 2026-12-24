@@ -1,3 +1,4 @@
+import { device } from './chain.ts'
 export const grades = ['GS', 'CP', 'CE1', 'CE2', 'CM1', 'CM2']
 export const subjects = [
   'Les pentes',
@@ -26,6 +27,12 @@ export const parts = {
   jet: 'Jet d’eau',
   flame: 'Flamme',
   ice: 'Bloc de glace',
+  lever: 'Levier',
+  gear: 'Engrenage',
+  circuit: 'Circuit',
+  gate: 'Barrière',
+  dropper: 'Pince',
+  lamp: 'Lampe',
 }
 export type Kind = keyof typeof parts
 export type Part = Point & {
@@ -35,6 +42,8 @@ export type Part = Point & {
   fixed?: boolean
   move?: boolean
   helper?: number
+  input?: number
+  setting?: number
 }
 export type Track = {
   type: 'track'
@@ -334,7 +343,112 @@ export const missions: Mission[] = [
     },
     solution: [1, 1, ...detourSolution],
   },
+  {
+    title: 'Le pivot de la bascule',
+    goal: 'Déplace le pivot pour faire rouler la pomme vers la droite.',
+    hint: 'Place le pivot à gauche de la pomme. Son poids fera descendre le côté droit.',
+    lesson:
+      'Juste au-dessus du pivot, la pomme ne fait pas tourner la planche. À droite du pivot, elle la fait basculer vers la droite.',
+    model: apple(340, 54, 600, [device('lever', 340, 198)]),
+    solution: [-1],
+  },
+  {
+    title: 'La pince de Miaouss',
+    goal: 'Fais tourner la dernière roue dans le sens de la flèche pour ouvrir la pince.',
+    hint: 'Le côté gauche du levier descend. Choisis deux roues pour inverser le sens.',
+    lesson:
+      'Deux roues qui se touchent tournent en sens opposés. La deuxième tire sur la pince et libère la balle.',
+    model: {
+      ...apple(150, 52, 838, [
+        device('gear', 381, 122, 1, 1),
+        device('lever', 215, 210, undefined, 0, true),
+        device('dropper', 581, 95, 0, 0, true),
+        part('ramp', 645, 216, 250, 12, true),
+      ]),
+      item: 'ball',
+    },
+    solution: [0],
+  },
+  {
+    title: 'La barrière électrique',
+    goal: 'Rétablis le courant pour lever la barrière avant le passage de la bille.',
+    hint: 'Ferme l’interrupteur et tourne le fil du bas à l’horizontale.',
+    lesson:
+      'Le levier entraîne le générateur. Le courant passe quand la boucle est complète, et le moteur lève la barrière.',
+    model: {
+      ...apple(246, 26, 818, [
+        device('circuit', 399, 94, 1, 2),
+        device('lever', 190, 160, undefined, 0, true),
+        device('gate', 553, 205, 0, 0, true),
+        part('ramp', 485, 260, 440, 12, true),
+        device('lamp', 600, 78, 0, 0, true),
+      ]),
+      item: 'steel',
+    },
+    solution: [1],
+  },
+  {
+    title: 'Un souffle au bon moment',
+    goal: 'Libère la balle et dirige le souffle de Roucool pour la pousser sur la planche plate.',
+    hint: 'Inverse le mouvement avec deux roues. Ferme le contact et dirige le souffle vers la droite.',
+    lesson:
+      'Le circuit déclenche deux actions à la fois. La pince lâche la balle et Roucool lui donne de la vitesse.',
+    model: {
+      ...apple(135, 39, 827, [
+        device('gear', 249, 106, 2, 1),
+        device('circuit', 427, 106, 0, 0),
+        device('lever', 205, 269, undefined, 0, true),
+        device('dropper', 602, 106, 1, 0, true),
+        part('ramp', 604, 259, 272, 0, true),
+        { ...part('wind', 395, 213, 80, 90), input: 1 },
+      ]),
+      item: 'ball',
+    },
+    solution: [0, 1, 0],
+  },
+  {
+    title: 'Les deux bascules',
+    goal: 'Ouvre la pince avec le premier levier. La deuxième bille doit lever la barrière et rejoindre la cible.',
+    hint: 'Décale les deux pivots vers la gauche. Chaque bille doit tomber à droite de son pivot.',
+    lesson:
+      'La première bille libère la seconde. C’est la chute de cette nouvelle bille qui fait basculer le deuxième levier.',
+    model: {
+      ...apple(196, 81, 816, [
+        device('lever', 196, 223),
+        device('lever', 528, 205, undefined, 1),
+        device('dropper', 528, 96, 0, 0, true),
+        device('gate', 664, 227, 1, 0, true),
+      ]),
+      item: 'steel',
+    },
+    solution: [-1, -1],
+  },
+  {
+    title: 'La grande réaction en chaîne',
+    goal: 'Libère la balle, ouvre la barrière avec le courant et guide la balle jusqu’à la cible.',
+    hint: 'Place le pivot à droite et choisis deux roues. Aligne le fil du bas, puis baisse la planche à droite.',
+    lesson:
+      'Le mouvement se partage. Une roue ouvre la pince et entraîne aussi le générateur qui alimente la barrière.',
+    model: {
+      ...apple(145, 151, 851, [
+        device('lever', 145, 213),
+        device('gear', 300, 96, 0, 1),
+        device('circuit', 414, 196, 1, 3),
+        part('ramp', 639, 248, 237),
+        device('dropper', 604, 89, 1, 0, true),
+        device('gate', 722, 201, 2, 0, true),
+        device('lamp', 298, 279, 2, 0, true),
+      ]),
+      item: 'ball',
+    },
+    solution: [1, 0, 1, 12],
+  },
 ]
+export const firstChain = 18
+export const gradeFor = (i: number) =>
+  i < firstChain ? Math.floor(i / 3) : 3 + Math.floor((i - firstChain) / 2)
+export const indicesForGrade = (grade: number) =>
+  missions.map((_, i) => i).filter((i) => gradeFor(i) === grade)
 export function workshop(): Track {
   return {
     ...apple(242, 25, 785, [
