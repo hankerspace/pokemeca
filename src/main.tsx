@@ -7,6 +7,8 @@ import { available, key, labIndex, load, modelFor, score } from './save'
 import { adjust, guide, isBoard, simulate, type Film } from './engine'
 import { pokemon } from './team'
 import { Scene } from './Scene'
+import { Reader } from './Reader'
+import { useSounds } from './sounds'
 import './style.css'
 
 function Tilt({ right }: { right: boolean }) {
@@ -47,6 +49,7 @@ function App() {
     mission = missions[index]
   const grade = grades[Math.floor(index / 3)]
   const stars = score(save)
+  const sound = useSounds(save.sound, !!panel, model, film, tick, playing)
   const end = film ? film.frames.length - 1 : 0
   const done = !!film && tick === end
   const won = done && film.win
@@ -107,6 +110,7 @@ function App() {
   }, [done, film, lab, rewatching, save, index, model])
 
   function build(message = '') {
+    sound.stop()
     setFilm(null)
     play(false)
     seek(0)
@@ -126,6 +130,7 @@ function App() {
   function edit(m: Machine, i: number, record = true) {
     focus(m.type === 'track' ? Math.max(0, Math.min(m.pieces.length - 1, i)) : Math.max(0, i))
     if (m === model) return
+    sound.edit(m, i)
     const now = performance.now()
     if (lab && record && (now - lastChange.current > 140 || undo.length === 0))
       setUndo((prev) => [...prev.slice(-29), model])
@@ -135,6 +140,8 @@ function App() {
     if (m.type === 'track' && m.lab) set((s) => ({ ...s, lab: m }))
   }
   function launch(replay = false) {
+    sound.stop()
+    sound.prepare()
     notify('')
     gained(false)
     hints(false)
@@ -204,6 +211,16 @@ function App() {
         ? mission.hint
         : film.message
     : notice || (lab ? labTip : hint ? mission.hint : mission.goal)
+  const readingHint = instruction === mission?.hint
+  const reader = (
+    <Reader
+      active={!panel}
+      text={instruction}
+      auto={save.autoRead}
+      label={readingHint ? 'Écouter l’indice' : done ? 'Écouter l’explication' : 'Écouter la consigne'}
+      delay={done && save.sound ? 800 : 0}
+    />
+  )
   const horizontal = model.type === 'lever' || piece?.kind === 'magnet'
   const onlyOne = model.type === 'power'
   const controls = [-1, 1].map((d) => {
@@ -334,10 +351,16 @@ function App() {
               </button>
             </div>
             <div className="extras">
-              <button className="mini" onClick={restart} disabled={lab && !undo.length}>
+              <button
+                className="mini reset"
+                aria-label={lab ? 'Annuler' : 'Recommencer'}
+                onClick={restart}
+                disabled={lab && !undo.length}
+              >
                 <Pixel name="replay" size={18} />
-                {lab ? 'Annuler' : 'Recommencer'}
+                <span>{lab ? 'Annuler' : 'Recommencer'}</span>
               </button>
+              {reader}
               {lab && model.type === 'track' ? (
                 <>
                   <button
@@ -360,22 +383,27 @@ function App() {
                   <button
                     className="mini yellow"
                     aria-pressed={hint}
+                    aria-label={hint ? 'Consigne' : 'Un indice'}
                     onClick={() => {
                       notify('')
                       hints(!hint)
                     }}
                   >
                     <Pixel name="bulb" size={19} />
-                    {hint ? 'Consigne' : 'Un indice'}
+                    <span>{hint ? 'Consigne' : 'Un indice'}</span>
                   </button>
                   {(hint || mistakes >= 2) && (
                     <button className="mini yellow" onClick={tip}>
                       Aide-moi
                     </button>
                   )}
-                  <button className="mini" onClick={() => select(labIndex)}>
+                  <button
+                    className="mini enter-lab"
+                    aria-label="Atelier libre"
+                    onClick={() => select(labIndex)}
+                  >
                     <Pixel name="tool" size={19} />
-                    Atelier libre
+                    <span>Atelier libre</span>
                   </button>
                 </>
               )}
@@ -417,7 +445,13 @@ function App() {
               </button>
             </div>
             <div className="actions">
-              <button className="big blue" onClick={() => play(!playing)}>
+              <button
+                className="big blue"
+                onClick={() => {
+                  if (!playing) sound.prepare()
+                  play(!playing)
+                }}
+              >
                 <Pixel name={playing ? 'pause' : 'play'} />
                 {playing ? 'Pause' : 'Suite'}
               </button>
@@ -472,32 +506,35 @@ function App() {
                 </button>
               )}
             </div>
-            {earned && (
-              <button className="reward" onClick={() => open('album')}>
-                <Pixel name="star" size={22} />
-                +1 étoile
-                <span>
-                  {available(stars)
-                    .slice(-8, -5)
-                    .map((id) => (
-                      <img key={id} src={pokemon(id).photo} alt="" />
-                    ))}
-                </span>
-                +8 Pokémon
-              </button>
-            )}
-            {lab && model.type === 'track' && (
-              <button
-                className="mini yellow"
-                onClick={() => {
-                  build()
-                  saveLab(model)
-                }}
-              >
-                <Pixel name="disk" size={20} />
-                Garder dans l’album
-              </button>
-            )}
+            <div className="extras outcome">
+              {reader}
+              {earned && (
+                <button className="reward" onClick={() => open('album')}>
+                  <Pixel name="star" size={22} />
+                  +1 étoile
+                  <span>
+                    {available(stars)
+                      .slice(-8, -5)
+                      .map((id) => (
+                        <img key={id} src={pokemon(id).photo} alt="" />
+                      ))}
+                  </span>
+                  +8 Pokémon
+                </button>
+              )}
+              {lab && model.type === 'track' && (
+                <button
+                  className="mini yellow"
+                  onClick={() => {
+                    build()
+                    saveLab(model)
+                  }}
+                >
+                  <Pixel name="disk" size={20} />
+                  Garder dans l’album
+                </button>
+              )}
+            </div>
           </div>
         )}
         {notStored && <p role="alert">Sauvegarde locale indisponible sur cet appareil.</p>}

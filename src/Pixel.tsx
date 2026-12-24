@@ -32,6 +32,13 @@ const art = {
       <path fill="#fffbed" d="M3 6h2v2h2v1H3Z" />
     </>
   ),
+  speaker: (
+    <>
+      <path d="M1 6h4V4h2V2h2V1h3v18H9v-1H7v-2H5v-2H1Z" />
+      <path fill="#66bffa" d="M3 8h3V6h2V5h2v10H8v-1H6v-2H3Z" />
+      <path d="M13 6h2v2h1v4h-1v2h-2v-2h1V8h-1zm3-3h2v2h1v2h1v6h-1v2h-1v2h-2v-3h1v-2h1V8h-1V6h-1Z" />
+    </>
+  ),
   stop: (
     <>
       <path d="M2 2h16v16H2Z" />

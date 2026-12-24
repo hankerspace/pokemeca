@@ -223,6 +223,27 @@ export function PanelView({
   if (name === 'options')
     content = (
       <>
+        <div className="sound-options">
+          {(['autoRead', 'sound'] as const).map((field) => (
+            <button
+              type="button"
+              className="mini"
+              key={field}
+              role="switch"
+              aria-checked={save[field]}
+              onClick={() => change({ ...save, [field]: !save[field] })}
+            >
+              <Pixel name={field === 'autoRead' ? 'speaker' : 'bolt'} size={22} />
+              {field === 'autoRead' ? 'Lecture auto' : 'Effets sonores'}
+              <span className="switch" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+        {save.autoRead && (
+          <p className="note">
+            Les consignes et les indices sont lus avec la voix française de cet appareil.
+          </p>
+        )}
         <h3>Choisis ta classe</h3>
         <div className="grades">
           {grades.map((g, i) => (

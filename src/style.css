@@ -1044,3 +1044,115 @@ h3 {
     font-size: 17px;
   }
 }
+
+.listen[aria-pressed='true'] {
+  background: #ffe3cc;
+  border-color: #e79c71;
+  box-shadow: 0 2px #e79c71;
+}
+.read-error {
+  order: 1;
+  flex-basis: 100%;
+  color: #91321b;
+  font-size: 15px;
+}
+.sound-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sound-options button {
+  padding: 10px 9px;
+  min-height: 46px;
+}
+.sound-options button[aria-checked='true'] {
+  background: #d0f9d9;
+  border-color: #4ca983;
+  box-shadow: 0 2px #4ca983;
+}
+.switch {
+  flex-shrink: 0;
+  display: block;
+  border-radius: 20px;
+  padding: 2px;
+  background: #8fa4bf;
+  border: 2px solid var(--ink);
+  width: 37px;
+}
+.switch::after {
+  content: '';
+  display: block;
+  height: 13px;
+  width: 13px;
+  background: var(--paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+[aria-checked='true'] .switch {
+  background: #2eb477;
+}
+[aria-checked='true'] .switch::after {
+  margin-left: auto;
+}
+@media (max-width: 650px) {
+  .extras .reset span,
+  .extras:has(.mini:nth-of-type(5)) .enter-lab span {
+    display: none;
+  }
+  .extras .reset,
+  .extras .enter-lab {
+    min-width: 40px;
+  }
+  .extras .listen svg,
+  .extras .reset svg {
+    height: 20px;
+    width: 20px;
+  }
+  .outcome .reward {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .outcome .reward img {
+    width: 27px;
+  }
+}
+@media (max-width: 490px) {
+  .sound-options {
+    grid-template-columns: 1fr;
+  }
+  .sound-options button {
+    justify-content: flex-start;
+    font-size: 16px;
+  }
+  .sound-options .switch {
+    margin-left: auto;
+  }
+}
+@media (max-width: 370px) {
+  .extras .enter-lab span,
+  .outcome .reward span {
+    display: none;
+  }
+}
+@media (max-width: 385px) {
+  .extras:has(.mini:nth-of-type(5)) {
+    gap: 4px;
+  }
+  .extras:has(.mini:nth-of-type(5)) .mini {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 350px) {
+  .extras:has(.mini:nth-of-type(5)) .yellow[aria-pressed] span {
+    display: none;
+  }
+  .extras:has(.mini:nth-of-type(5)) .yellow[aria-pressed] {
+    min-width: 40px;
+  }
+  .extras:has(.mini:nth-of-type(5)) .yellow svg {
+    width: 20px;
+    height: 20px;
+  }
+}

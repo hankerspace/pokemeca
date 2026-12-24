@@ -9,6 +9,8 @@ export interface Save {
   inventions: Track[]
   lab: Track
   slow: boolean
+  autoRead: boolean
+  sound: boolean
 }
 
 export const key = 'pokemeca:1'
@@ -19,6 +21,8 @@ export const fresh = (): Save => ({
   inventions: [],
   lab: workshop(),
   slow: false,
+  autoRead: false,
+  sound: true,
 })
 export const modelFor = (i: number, save: Save) => (i === labIndex ? save.lab : missions[i].model)
 export const score = (save: Save) => Object.keys(save.wins).length
@@ -87,7 +91,7 @@ export function readSave(raw: string | null): Save {
     for (const [id, m] of Object.entries(s.wins)) {
       if (missions[+id]?.model.type === m.type && simulate(m).win) wins[+id] = m
     }
-    return { ...s, wins }
+    return { ...s, wins, autoRead: s.autoRead === true, sound: s.sound !== false }
   } catch {
     return empty
   }

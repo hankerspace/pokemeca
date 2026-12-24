@@ -17,6 +17,14 @@ Dans PokéMéca, les enfants construisent des machines et observent ce qui se pa
 
 Un indice donne une piste. Après deux essais manqués, le jeu propose une aide qui règle une pièce à la fois. On peut recommencer autant de fois qu’on veut. Revoir une expérience ne compte pas comme un nouvel essai.
 
+## Écouter les consignes et les indices
+
+Le bouton **Écouter** lit la consigne à voix haute. Pour entendre une piste, touche **Un indice**, puis **Écouter**. Le même bouton permet de lire l’explication après l’expérience. **Arrêter** interrompt la lecture.
+
+Dans **Réglages**, active **Lecture auto** pour entendre chaque nouvelle consigne, chaque indice affiché et le résultat de l’expérience. Le jeu utilise une voix française locale, à débit ralenti. Si aucune voix française n’est disponible, installe une voix française sur l’appareil, puis relance le navigateur. Certains navigateurs exigent une première interaction avant la lecture.
+
+Les **Effets sonores** sont activés au départ et la lecture automatique est désactivée. Les deux réglages sont indépendants et mémorisés dans ce navigateur. Les bruitages suivent le mouvement de la machine, y compris au ralenti. Ils s’arrêtent quand tu fais une pause ou ouvres un menu.
+
 ## Les 18 expériences
 
 | Classe | Expériences | Question à explorer |
@@ -65,4 +73,8 @@ Pour jouer hors connexion, ouvrir directement le fichier construit. Chaque envoi
 
 ## Crédits
 
-PokéMéca est un projet éducatif indépendant. Les [151 illustrations](src/assets/pokemon) ont été fournies pour Pokémath. Les personnages, visuels et marques Pokémon appartiennent à leurs titulaires respectifs. Les [décors de la vallée](docs/decor.md) ont été créés pour ce jeu avec ImageGen. Les pièces et les commandes sont dessinées en SVG. L’interface reprend les polices Nunito et Jersey 10 et les pictogrammes de Pokémath. Les licences des polices et des bibliothèques sont incluses dans le fichier construit.
+PokéMéca est un projet éducatif indépendant. Les [151 illustrations](src/assets/pokemon) ont été fournies pour Pokémath. Les personnages, visuels et marques Pokémon appartiennent à leurs titulaires respectifs. Les [décors de la vallée](docs/decor.md) ont été créés pour ce jeu avec ImageGen. Les pièces, les commandes et la favicon en forme d’engrenage sont dessinées en SVG.
+
+Les [20 bruitages de l’atelier](src/assets/atelier.mp3) ont été découpés et équilibrés à partir d’effets créés avec Sound. Quatorze extraits viennent de la séance PokéMéca et six de Pokémath pour le souffle, la flamme, la glace, la bouchée, l’aimant et le courant. Les [repères audio](src/soundCues.ts) associent les extraits aux événements de l’expérience.
+
+L’interface reprend les polices Nunito et Jersey 10 et les pictogrammes de Pokémath. Les licences des polices et des bibliothèques sont incluses dans le fichier construit.
