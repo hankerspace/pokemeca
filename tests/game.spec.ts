@@ -1,0 +1,172 @@
+import { test, expect, type Page } from '@playwright/test'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { missions } from '../src/missions.ts'
+
+const url = pathToFileURL(resolve('dist/index.html')).href
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+async function run(page: Page) {
+  await button(page, 'Lancer').click()
+  const progress = page.getByRole('slider')
+  await progress.press('End')
+}
+
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', (error) => {
+    throw error
+  })
+  page.on('request', (req) => expect(req.url()).not.toMatch(/^https?:/))
+  await page.goto(url)
+  await expect(page.locator('.scene')).toBeVisible()
+})
+
+test('GS · deux essais, aide, ralenti et sauvegarde hors connexion', async ({ page }) => {
+  for (let i = 0; i < 2; i++) {
+    await run(page)
+    await expect(page.locator('.status h1')).toHaveText('Encore un essai ?')
+    if (!i) await button(page, 'Modifier').click()
+  }
+  await button(page, 'Aide-moi').click()
+  await button(page, 'Lancer').click()
+  await button(page, 'Pause').click()
+  const range = page.getByRole('slider')
+  const value = Number(await range.inputValue())
+  await button(page, 'Image suivante').click()
+  await expect(range).toHaveValue(String(value + 1))
+  await button(page, 'Image précédente').click()
+  await expect(range).toHaveValue(String(value))
+  await button(page, 'Suite').click()
+  await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
+  await expect(button(page, '1 étoile')).toBeVisible()
+  await button(page, 'Revoir').click()
+  await expect(button(page, 'Ralenti')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('slider').press('End')
+  await expect(button(page, '1 étoile')).toBeVisible()
+  await button(page, 'Suite').click()
+  await page.reload()
+  await expect(page.locator('.status h1')).toHaveText('La pomme de Pikachu')
+  await button(page, 'Album').click()
+  await button(page, 'Mes Pokémon').click()
+  await expect(page.locator('.dex button:enabled')).toHaveCount(15)
+})
+
+test('Les 18 machines se terminent avec les contrôles du jeu', async ({ page }) => {
+  test.setTimeout(90000)
+  for (const [i, m] of missions.entries()) {
+    await expect(page.locator('.status h1')).toHaveText(m.title)
+    await button(page, 'Un indice').click()
+    for (let n = 0; n < m.solution.length; n++) {
+      await button(page, 'Aide-moi').click()
+      if ((await page.locator('.status p').innerText()).includes('Essaie maintenant')) break
+    }
+    await run(page)
+    await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
+    await expect(page.locator('.stars')).toHaveText(String(i + 1))
+    if (i < 17) await button(page, 'Suite').click()
+  }
+  await page.reload()
+  await expect(button(page, '18 étoiles')).toBeVisible()
+  await button(page, 'Album').click()
+  await expect(page.locator('dialog .row')).toHaveCount(18)
+  await button(page, 'Mes Pokémon').click()
+  await expect(page.locator('.dex button:enabled')).toHaveCount(151)
+})
+
+test('Contrôle direct des fils, des roues et de l’interrupteur', async ({ page }) => {
+  await button(page, 'Missions').click()
+  await button(page, 'CM2').click()
+  await page.locator('.row').filter({ hasText: 'Libère Pikachu' }).click()
+  for (const name of [
+    'Engrenage 1',
+    'Fil 2',
+    'Fil 3',
+    'Fil 3',
+    'Fil 3',
+    'Fil 5',
+    'Fil 6',
+    'Fil 6',
+    'Interrupteur 8',
+    'Fil 9',
+  ]) {
+    await button(page, name).click()
+  }
+  await run(page)
+  await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
+})
+
+test('Atelier libre · glisser, modifier, sauvegarder et rouvrir', async ({ page }) => {
+  await button(page, 'Atelier libre').click()
+  const plank = button(page, 'Planche 1').first()
+  const box = await plank.boundingBox()
+  if (!box) throw Error('Planche absente')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 64, box.y + box.height / 2 + 14, { steps: 10 })
+  await page.mouse.up()
+  expect((await plank.boundingBox())!.x).toBeGreaterThan(box.x + 50)
+  await button(page, 'Ajouter').click()
+  await button(page, 'Aimant').click()
+  await button(page, 'Ajouter').click()
+  await button(page, 'Départ').click()
+  await button(page, 'Bille en acier').click()
+  await button(page, 'Garder').click()
+  await button(page, 'Retirer').click()
+  await page.reload()
+  await button(page, 'Album').click()
+  await page.locator('.row').filter({ hasText: 'Invention 1' }).click()
+  await expect(page.locator('.chooser')).toContainText('Aimant 3')
+  await button(page, 'Ajouter').click()
+  await button(page, 'Départ').click()
+  await expect(button(page, 'Bille en acier')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Téléphone · jeu tactile et changement de classe', async ({ browser }) => {
+  const page = await browser.newPage({
+    offline: true,
+    viewport: { width: 375, height: 720 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  await page.goto(url)
+  await button(page, 'À droite').tap()
+  await button(page, 'Lancer').tap()
+  await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
+  await button(page, 'Réglages').tap()
+  await page.locator('.grades button').filter({ hasText: 'CE2' }).tap()
+  await expect(page.locator('.status h1')).toHaveText('La bascule de Pikachu')
+  await page.locator('.chooser button').last().tap()
+  await button(page, 'À droite').tap()
+  await run(page)
+  await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
+  for (const [width, height] of [
+    [320, 600],
+    [375, 720],
+    [844, 390],
+    [768, 1024],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.close()
+})
+test('Sur un écran vertical, les fils agrandis répondent au toucher', async ({ browser }) => {
+  const page = await browser.newPage({
+    offline: true,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  await page.goto(url)
+  await button(page, 'Missions').tap()
+  await button(page, 'CM2').tap()
+  await page.locator('.row').filter({ hasText: 'La porte du laboratoire' }).tap()
+  for (const name of ['Engrenage 1', 'Fil 1', 'Interrupteur 2', 'Fil 5']) {
+    const b = button(page, name)
+    expect((await b.boundingBox())!.width).toBeGreaterThan(36)
+    await b.tap()
+  }
+  await run(page)
+  await expect(page.locator('.status h1')).toHaveText('Bravo, mission réussie !')
+  await page.close()
+})
